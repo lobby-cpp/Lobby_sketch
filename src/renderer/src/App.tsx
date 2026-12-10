@@ -187,7 +187,61 @@ function App() {
           <section className="editor-page page-enter">
             <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>Bring your app together, one component at a time.</p></div><div className="editor-actions"><button className="secondary-button"><Terminal size={15} /> Build settings</button><button className="primary-button"><Zap size={15} /> Build APK</button></div></div>
             <div className="editor-tabs">{(['designer', 'logic', 'code'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : <Braces size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : 'Code'}</button>)}</div>
-            {view === 'designer' && <div className="workbench"><div className="tool-panel"><div className="panel-title">COMPONENTS <Search size={14} /></div><div className="component-group">LAYOUT</div>{[['Box', Box], ['Container', Layers3], ['Row', Grid2X2], ['Column', Grid2X2]].map(([label, Icon]: any) => <div className="component-item" key={label}><Icon size={15} /><span>{label}</span><Plus size={13} /></div>)}<div className="component-group">BASIC</div>{[['Text', Braces], ['Button', Box], ['Image', Grid2X2], ['Input', Code2]].map(([label, Icon]: any) => <div className="component-item" key={label}><Icon size={15} /><span>{label}</span><Plus size={13} /></div>)}</div><div className="canvas-area"><div className="canvas-toolbar"><span>ACTIVITY_MAIN.XML</span><div><span className="device-select"><Smartphone size={13} /> Pixel 7 <ChevronDown size={12} /></span><span className="zoom-label">100%</span></div></div><div className="device-stage"><div className="device-frame"><div className="device-notch" /><div className="device-content"><div className="preview-status"><span>9:41</span><span>●●●</span></div><div className="preview-appbar">My First App <span>⋮</span></div><div className="preview-body"><div className="preview-welcome">Hello, world!</div><div className="preview-subtitle">Your app starts here.</div><div className="preview-button">Get started</div></div></div></div></div><div className="canvas-footer"><span><span className="status-dot" /> All changes saved locally</span><span>360 × 800 dp</span></div></div><div className="inspector-panel"><div className="panel-title">PROPERTIES</div><div className="empty-inspector"><div className="empty-inspector-icon"><Settings2 size={19} /></div><strong>Select a component</strong><p>Choose an element on the canvas to edit its properties.</p></div></div></div>}
+            {view === 'designer' && <div className="workbench designer-workbench">
+              <div className="tool-panel">
+                <div className="panel-title">COMPONENTS <span className="panel-count">{components.length} ITEMS</span></div>
+                <div className="component-search"><Search size={13} /><input value={componentSearch} onChange={(event) => setComponentSearch(event.target.value)} placeholder="Find a component" /></div>
+                {filteredGroups.map((group) => <div key={group.title}>
+                  <div className="component-group">{group.title}</div>
+                  {group.items.map((item) => <div className="component-item" key={item.kind} draggable onDragStart={(event) => { event.dataTransfer.setData('application/lobby-component', item.kind); event.dataTransfer.effectAllowed = 'copy' }} onClick={() => addComponent(item.kind)} title={'Add ' + item.label}>
+                    <span className="component-glyph">{item.label.slice(0, 1)}</span><span>{item.label}</span><button aria-label={'Add ' + item.label} onClick={(event) => { event.stopPropagation(); addComponent(item.kind) }}><Plus size={13} /></button>
+                  </div>)}
+                </div>)}
+                <p className="panel-hint">Click a component or drag it onto the phone preview.</p>
+              </div>
+
+              <div className="canvas-area">
+                <div className="canvas-toolbar"><span>ACTIVITY_MAIN.XML</span><div><span className="device-select"><Smartphone size={13} /> Pixel 7 <ChevronDown size={12} /></span><span className="zoom-label">100%</span></div></div>
+                <div className="device-stage" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }} onDrop={handleCanvasDrop}>
+                  <div className="device-frame"><div className="device-notch" /><div className="device-content">
+                    <div className="preview-status"><span>9:41</span><span>●●●</span></div>
+                    <div className="preview-appbar">My First App <span>⋮</span></div>
+                    <div className="screen-content" onClick={() => setSelectedComponentId(null)}>
+                      {components.length === 0 && <div className="canvas-empty">Drag components here<br /><span>or choose one from the left panel</span></div>}
+                      {components.map((component) => <div key={component.id} className={'screen-element' + (selectedComponentId === component.id ? ' is-selected' : '')} style={{ width: component.width === 'fit' ? 'fit-content' : component.width, textAlign: component.align, background: component.background }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id) }}>
+                        {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize }}>{component.text}</div>}
+                        {component.kind === 'button' && <button className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }}>{component.text}</button>}
+                        {component.kind === 'input' && <input className="screen-input-component" placeholder={component.hint || 'Enter text...'} readOnly style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
+                        {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor }}><ImageIcon size={18} /> {component.text}</div>}
+                        {component.kind === 'container' && <div className="screen-layout-placeholder" style={{ color: component.textColor, background: component.background }}>Container <span>Drop child components here</span></div>}
+                        {component.kind === 'row' && <div className="screen-layout-placeholder row-placeholder" style={{ color: component.textColor, background: component.background }}><span /> <span /> <span /></div>}
+                        {component.kind === 'column' && <div className="screen-layout-placeholder column-placeholder" style={{ color: component.textColor, background: component.background }}><span /> <span /> <span /></div>}
+                        {component.kind === 'switch' && <div className="screen-switch" style={{ color: component.textColor }}><span>{component.text}</span><i /></div>}
+                        {component.kind === 'spacer' && <div className="screen-spacer">SPACER · 24 DP</div>}
+                      </div>)}
+                    </div>
+                  </div></div>
+                </div>
+                <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{components.length} components · 360 × 800 dp</span></div>
+              </div>
+
+              <div className="inspector-panel">
+                <div className="panel-title">PROPERTIES <span className="panel-count">{selectedComponent ? selectedComponent.kind.toUpperCase() : 'NONE'}</span></div>
+                {selectedComponent ? <div className="properties-form">
+                  <div className="selected-component-heading"><div className="selected-component-icon"><Settings2 size={16} /></div><div><strong>{selectedComponent.kind[0].toUpperCase() + selectedComponent.kind.slice(1)}</strong><span>Selected component</span></div></div>
+                  {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'image' || selectedComponent.kind === 'container' || selectedComponent.kind === 'switch') && <label className="property-field"><span>TEXT / LABEL</span><input value={selectedComponent.text} onChange={(event) => updateSelectedComponent({ text: event.target.value })} /></label>}
+                  {selectedComponent.kind === 'input' && <label className="property-field"><span>PLACEHOLDER</span><input value={selectedComponent.hint} onChange={(event) => updateSelectedComponent({ hint: event.target.value })} /></label>}
+                  <label className="property-field"><span>WIDTH</span><select value={selectedComponent.width} onChange={(event) => updateSelectedComponent({ width: event.target.value })}><option value="100%">Match parent</option><option value="fit">Wrap content</option><option value="80%">80%</option><option value="60%">60%</option></select></label>
+                  {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'input') && <>
+                    <label className="property-field"><span>FONT SIZE · {selectedComponent.fontSize}px</span><input type="range" min="8" max="32" value={selectedComponent.fontSize} onChange={(event) => updateSelectedComponent({ fontSize: Number(event.target.value) })} /></label>
+                    <label className="property-field"><span>TEXT COLOR</span><div className="color-control"><input type="color" value={selectedComponent.textColor} onChange={(event) => updateSelectedComponent({ textColor: event.target.value })} /><code>{selectedComponent.textColor}</code></div></label>
+                  </>}
+                  <label className="property-field"><span>BACKGROUND</span><div className="color-control"><input type="color" value={selectedComponent.background === 'transparent' ? '#ffffff' : selectedComponent.background} onChange={(event) => updateSelectedComponent({ background: event.target.value })} /><code>{selectedComponent.background}</code><button onClick={() => updateSelectedComponent({ background: 'transparent' })}>Clear</button></div></label>
+                  <label className="property-field"><span>ALIGNMENT</span><select value={selectedComponent.align} onChange={(event) => updateSelectedComponent({ align: event.target.value as ScreenComponent['align'] })}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+                  <div className="property-actions"><button onClick={() => moveSelectedComponent(-1)} title="Move up"><ArrowUp size={14} /></button><button onClick={() => moveSelectedComponent(1)} title="Move down"><ArrowDown size={14} /></button><button onClick={() => { const duplicateId = makeComponent(selectedComponent.kind).id; setComponents((items) => { const index = items.findIndex((item) => item.id === selectedComponentId); const next = [...items]; next.splice(index + 1, 0, { ...selectedComponent, id: duplicateId }); return next }); setSelectedComponentId(duplicateId) }}><Copy size={14} /> Duplicate</button><button className="delete-component" onClick={deleteSelectedComponent}><Trash2 size={14} /> Delete</button></div>
+                </div> : <div className="empty-inspector"><div className="empty-inspector-icon"><Settings2 size={19} /></div><strong>Select a component</strong><p>Choose an element on the phone preview to edit its properties.</p></div>}
+              </div>
+            </div>}
             {view === 'logic' && <div className="placeholder-workspace"><div className="placeholder-icon"><Workflow size={28} /></div><h2>Logic Builder</h2><p>Visual event blocks are coming in the next milestone.</p><div className="coming-tag">IN DEVELOPMENT</div></div>}
             {view === 'code' && <div className="code-workspace"><div className="code-sidebar"><span>PROJECT FILES</span><div><FolderOpen size={14} /> app</div><div className="file-active"><Braces size={14} /> MainActivity.java</div><div><Folder size={14} /> res</div><div><Folder size={14} /> assets</div></div><div className="code-content"><div className="code-filebar"><Braces size={14} /> MainActivity.java <span>READ ONLY PREVIEW</span></div><pre><code>{`package com.example.myapp;
 
