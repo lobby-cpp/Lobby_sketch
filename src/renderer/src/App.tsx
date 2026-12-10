@@ -363,6 +363,11 @@ function App() {
   const selectedCustomBlock = selectedLogicNode?.customBlockId ? customBlocks.find((definition) => definition.id === selectedLogicNode.customBlockId) : undefined
   const selectedGraphNodeCount = selectedLogicNodeIds.filter((id) => selectedLogicEvent?.nodes.some((node) => node.id === id)).length
   const logicVariables = activeProjectRecord?.variables ?? {}
+  const activeProgramState = activeProjectRecord?.programming?.activities[activeScreen?.id ?? '']
+  const typedLogicBlockCount = Object.keys(activeProgramState?.blocks ?? {}).length
+  const typedEventCount = activeProgramState?.eventInstances.length ?? 0
+  const typedProcedureCount = activeProjectRecord?.programming?.collections.length ?? 0
+  const typedComponentCount = activeProgramState?.componentInstances.length ?? 0
   const generatedProjectFiles = useMemo(
     () => activeProjectRecord ? generateAndroidProject(activeProjectRecord) : [],
     [activeProjectRecord]
@@ -383,6 +388,17 @@ function App() {
       setSelectedGeneratedFile(generatedProjectFiles[0].path)
     }
   }, [generatedProjectFiles, selectedGeneratedFile])
+
+  useEffect(() => {
+    if (view !== 'code' || generatedProjectFiles.length === 0) return
+    const rawName = (activeScreen?.name ?? 'Main').replace(/[^A-Za-z0-9_$]/g, '')
+    const safeName = /^[A-Za-z_$]/.test(rawName) ? rawName : 'Screen' + rawName
+    const activityName = safeName.endsWith('Activity') ? safeName : safeName + 'Activity'
+    const preferred = generatedProjectFiles.find((file) => file.path.endsWith('/' + activityName + '.java'))
+      ?? generatedProjectFiles.find((file) => file.path.startsWith('app/src/main/java/') && /Activity\\.java$/.test(file.path))
+      ?? generatedProjectFiles.find((file) => file.path.startsWith('app/src/main/java/') && file.path.endsWith('.java'))
+    if (preferred && !activeGeneratedFile?.path.endsWith('.java')) setSelectedGeneratedFile(preferred.path)
+  }, [view, activeProjectId, activeScreenId, generatedProjectFiles, activeGeneratedFile?.path])
 
   useEffect(() => {
     try {
@@ -1757,6 +1773,7 @@ function App() {
               activityName={activeScreen.name}
               screenComponents={components.map((item) => ({ id: item.id, androidId: item.androidId, kind: item.kind, text: item.text }))}
               onChange={(programming) => setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({ ...project, programming, updatedAt: new Date().toISOString() })))}
+              onOpenGeneratedCode={() => setView('code')}
             />}
             {view === 'sdk' && <div className="sdk-workspace">
               <div className="sdk-heading"><div><div className="eyebrow"><span className="status-dot" /> ANDROID TOOLCHAIN</div><h2>SDK & Build Setup</h2><p>Connect an existing Android SDK or install the required tools for generated projects.</p></div><div className="sdk-requirement"><strong>JDK 17+</strong><span>AGP 8.13.2 · Gradle 8.13 · API 36</span></div></div>
@@ -1788,7 +1805,7 @@ function App() {
               <div className="sdk-command-card"><div className="sdk-section-heading"><div><h3>Install from a generated Android project</h3><p>After exporting your project ZIP, extract it and run these commands in its folder.</p></div></div><pre><code>{'Set-ExecutionPolicy -Scope Process Bypass\n.\\tools\\setup-android-sdk.ps1\n.\\gradlew.bat assembleDebug'}</code></pre></div>
             </div>}
             {view === 'code' && <div className="generated-code-workspace">
-              <div className="generated-code-toolbar"><div><div className="eyebrow"><span className="status-dot" /> ANDROID SOURCE GENERATOR</div><h2>Generated Android project</h2><p>{generatedProjectFiles.length} files · Java source · XML layouts · Gradle build configuration</p></div><div className="generated-code-actions"><button className="secondary-button" onClick={downloadGeneratedSourceFile} disabled={!activeGeneratedFile}><Download size={14} /> Download file</button><button className="primary-button" onClick={exportAndroidProject}><Download size={15} /> Export Android ZIP</button></div></div>
+              <div className="generated-code-toolbar"><div><div className="eyebrow"><span className="status-dot" /> ANDROID SOURCE GENERATOR</div><h2>Generated Android project</h2><p>{generatedProjectFiles.length} files · Java source · XML layouts · Gradle build configuration</p><div className="generated-program-status"><strong>Typed Logic compiler</strong><span>{typedLogicBlockCount} block instances · {typedEventCount} attached events · {typedProcedureCount} project procedures · {typedComponentCount} component instances</span><button onClick={() => setView('studio')}>Open Logic Builder <ChevronRight size={12}/></button></div></div><div className="generated-code-actions"><button className="secondary-button" onClick={downloadGeneratedSourceFile} disabled={!activeGeneratedFile}><Download size={14} /> Download file</button><button className="primary-button" onClick={exportAndroidProject}><Download size={15} /> Export Android ZIP</button></div></div>
               <div className="generated-code-layout">
                 <aside className="generated-file-tree"><div className="graph-panel-heading"><span>GENERATED FILES</span><small>{generatedProjectFiles.length}</small></div>
                   {generatedProjectFiles.map((file) => <button key={file.path} className={activeGeneratedFile?.path === file.path ? 'generated-file active' : 'generated-file'} onClick={() => setSelectedGeneratedFile(file.path)}><FileCode2 size={13} /><span>{file.path}</span></button>)}
