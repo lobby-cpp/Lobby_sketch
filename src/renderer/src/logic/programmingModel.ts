@@ -315,11 +315,14 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     ['widget-on-long-click', 'events-widget', 'onLongClick', 'On view long click', '((android.view.View) {{owner}}).setOnLongClickListener(v -> {\n%s\n    return true;\n});', 'widget', 'View', [{ id: 'view', name: 'view', dataType: 'view' }]],
     ['widget-on-touch', 'events-widget', 'onTouch', 'On view touch', '((android.view.View) {{owner}}).setOnTouchListener((v, event) -> {\n%s\n    return false;\n});', 'widget', 'View', [{ id: 'view', name: 'view', dataType: 'view' }]]
   ]
-  const eventDefinitions: EventDefinition[] = eventSpecs.map(([id, groupId, name, description, codeTemplate, ownerKind, ownerType, parameters]) => ({
-    id, groupId, name, description, icon: ownerKind === 'activity' ? 'activity' : 'mouse-pointer-click', ownerType,
-    parameters, spec: ownerKind === 'activity' ? '### ' + name.replace(/([A-Z])/g, ' $1').toLowerCase() : '### ' + name.toLowerCase(),
-    codeTemplate, imports: [], builtIn: true
-  })).concat(androidExtraEvents)
+  const eventDefinitions: EventDefinition[] = [
+    ...eventSpecs.map(([id, groupId, name, description, codeTemplate, ownerKind, ownerType, parameters]): EventDefinition => ({
+      id, groupId, name, description, icon: ownerKind === 'activity' ? 'activity' : 'mouse-pointer-click', ownerType,
+      parameters, spec: ownerKind === 'activity' ? '### ' + name.replace(/([A-Z])/g, ' $1').toLowerCase() : '### ' + name.toLowerCase(),
+      codeTemplate, imports: [], builtIn: true
+    })),
+    ...androidExtraEvents
+  ]
   eventGroups.forEach((group) => { group.eventDefinitionIds = eventDefinitions.filter((definition) => definition.groupId === group.id).map((definition) => definition.id) })
   const activities: Record<string, ActivityProgrammingState> = {}
   for (const item of activityIds) activities[item.id] = { activityId: item.id, componentInstances: [], eventInstances: [], blocks: {} }
