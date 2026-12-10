@@ -4,17 +4,18 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 ## Current status
 
-**Milestone 0.3 — Nested visual screen designer**
+**Milestone 0.4 — Project and screen management**
 - React + TypeScript application powered by Vite (no Electron runtime)
-- Project dashboard and editor workspace
-- Component palette with click-to-add and drag-and-drop
-- Phone preview with component selection and editable properties
-- Nested Container, Row, and Column layouts
-- Screen outline tree with parent reassignment
-- Component reordering, subtree duplication, and cascading deletion
-- Screen layout is saved in the current browser using local storage
+- Persistent workspace containing multiple projects
+- Multiple screens per project, with create, switch, rename, and delete actions
+- Separate component trees and layouts for every screen
+- Project rename and deletion controls
+- Automatic browser-local persistence using local storage
+- Portable project backup through JSON export and import
+- One-time migration of the earlier single-screen designer data
+- Visual component palette, nested Container/Row/Column layouts, hierarchy outline, and editable properties
 
-Planned milestones include more layout and styling controls, visual logic blocks, project persistence/export, Java/Kotlin generation, and Android SDK/Gradle build integration.
+Planned milestones include screen navigation actions, visual logic blocks, richer project settings, Java/Kotlin generation, and Android SDK/Gradle build integration.
 
 ## Requirements
 
@@ -30,6 +31,12 @@ npm run dev
 ```
 
 Open the local URL printed by Vite (normally http://127.0.0.1:5173).
+
+## Project saving and backups
+
+Projects and screens are automatically saved in the current browser profile. Use **Export** from an open project to download a `.lobbydroid.json` backup. Use **Import project** from the workspace dashboard to restore a backup or move a project to another browser or computer.
+
+Browser-local data is not a substitute for a backup. Export important projects regularly before clearing browser data or changing browser profiles.
 
 ## Production build
 
