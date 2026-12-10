@@ -12,11 +12,14 @@ export interface AndroidScreenComponent {
   onClickAction?: 'none' | 'navigate' | 'message'
   targetScreenId?: string
   clickMessage?: string
+  options?: string[]
+  progress?: number
 }
 
 export interface AndroidScreenEvent {
   id: string
   componentId: string
+  trigger?: string
   nodes: Array<{
     id: string
     type: string
@@ -27,6 +30,7 @@ export interface AndroidScreenEvent {
     conditionVariable?: string
     conditionOperator?: string
     conditionValue?: string
+    targetComponentId?: string
   }>
   edges: Array<{ id: string; from: string; to: string; port: 'next' | 'true' | 'false' }>
 }
@@ -176,6 +180,23 @@ ${children}
         android:layout_height="wrap_content"
         android:text="${text}"
         android:textColor="${textColor}" />`
+    }
+
+    if (component.kind === 'checkbox' || component.kind === 'radio') {
+      const widget = component.kind === 'checkbox' ? 'CheckBox' : 'RadioButton'
+      return '    <' + widget + ' android:id="@+id/' + id + '" android:layout_width="' + width + '" android:layout_height="wrap_content" android:text="' + text + '" android:textColor="' + textColor + '" />'
+    }
+
+    if (component.kind === 'progress') {
+      return '    <ProgressBar android:id="@+id/' + id + '" style="?android:attr/progressBarStyleHorizontal" android:layout_width="' + width + '" android:layout_height="wrap_content" android:max="100" android:progress="' + Math.max(0, Math.min(100, component.progress ?? 50)) + '" />'
+    }
+
+    if (component.kind === 'seekbar') {
+      return '    <SeekBar android:id="@+id/' + id + '" android:layout_width="' + width + '" android:layout_height="wrap_content" android:max="100" android:progress="' + Math.max(0, Math.min(100, component.progress ?? 50)) + '" />'
+    }
+
+    if (component.kind === 'spinner') {
+      return '    <Spinner android:id="@+id/' + id + '" android:layout_width="' + width + '" android:layout_height="wrap_content" />'
     }
 
     if (component.kind === 'image') {
