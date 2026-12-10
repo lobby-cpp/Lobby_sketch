@@ -125,7 +125,7 @@ const safeComponentResourceId = (value: string) => {
 const previewDimension = (value: string | undefined, axis: 'width' | 'height') => {
   if (!value || value === 'fit' || value === 'wrap_content') return axis === 'width' ? 'fit-content' : 'auto'
   if (value === 'match_parent') return '100%'
-  if (/^\\d+(?:\\.\\d+)?dp$/.test(value)) return value.replace(/dp$/, 'px')
+  if (/^\d+(?:\.\d+)?dp$/.test(value)) return value.replace(/dp$/, 'px')
   return value
 }
 
@@ -1205,7 +1205,8 @@ function App() {
           components: normalizeComponents(screen.components),
           events: normalizeEvents(screen.events)
         })),
-        variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {}
+        variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {},
+        customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : []
       }
       const originalName = imported.name
       let uniqueName = originalName
