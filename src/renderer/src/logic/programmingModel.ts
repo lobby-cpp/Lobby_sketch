@@ -21,6 +21,7 @@ export interface BlockInputDefinition {
   defaultValue?: string
   required?: boolean
   inputOnly?: boolean
+  typeName?: string
   options?: string[]
 }
 
@@ -158,6 +159,15 @@ export interface ActivityProgrammingState {
   blocks: Record<string, BlockInstance>
 }
 
+export interface ListenerTemplateDefinition {
+  id: string
+  name: string
+  enabled: boolean
+  codeTemplate: string
+  imports: string[]
+  builtIn?: boolean
+}
+
 export interface ProgrammingProjectModel {
   schemaVersion: 2
   palettes: PaletteDefinition[]
@@ -165,6 +175,7 @@ export interface ProgrammingProjectModel {
   componentDefinitions: ComponentDefinition[]
   eventGroups: EventGroupDefinition[]
   eventDefinitions: EventDefinition[]
+  listenerTemplates: ListenerTemplateDefinition[]
   activities: Record<string, ActivityProgrammingState>
   collections: CustomProcedureDefinition[]
 }
@@ -307,6 +318,7 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     componentDefinitions: [],
     eventGroups,
     eventDefinitions,
+    listenerTemplates: [],
     activities,
     collections: []
   }
@@ -325,7 +337,8 @@ export const parseBlockSpec = (spec: string): BlockSpecToken[] => {
       text: match[0],
       placeholder: match[0],
       dataType: code === 's' ? 'string' : code === 'd' ? 'number' : code === 'b' ? 'boolean' : 'component',
-      typeName: match[2]
+      typeName: match[2],
+      inputOnly: Boolean(match[3])
     })
     cursor = match.index + match[0].length
   }
@@ -382,6 +395,7 @@ export const normalizeProgrammingModel = (
   const blockDefinitions = byId(raw.blockDefinitions, defaults.blockDefinitions)
     .filter((item) => paletteIds.has(item.paletteId))
     .map((item) => ({ ...item, inputs: Array.isArray(item.inputs) ? item.inputs : [], imports: normalizeStringArray(item.imports), dependencies: normalizeStringArray(item.dependencies), requiredComponentIds: normalizeStringArray(item.requiredComponentIds) }))
+  const listenerTemplates = byId(raw.listenerTemplates, defaults.listenerTemplates).map((item) => ({ ...item, imports: normalizeStringArray(item.imports) }))
   const collections = Array.isArray(raw.collections) ? raw.collections.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').map((item: any) => ({
     ...item,
     parameters: Array.isArray(item.parameters) ? item.parameters : [],
@@ -395,6 +409,7 @@ export const normalizeProgrammingModel = (
     componentDefinitions,
     eventGroups,
     eventDefinitions,
+    listenerTemplates,
     activities: normalizedActivities,
     collections
   }
