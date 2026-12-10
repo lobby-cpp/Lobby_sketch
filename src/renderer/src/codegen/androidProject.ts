@@ -103,7 +103,8 @@ const validColor = (value: string | undefined, fallback: string): string => {
 }
 
 const xmlDimension = (value: string | undefined, fallback: 'match_parent' | 'wrap_content' = 'wrap_content'): string => {
-  if (!value || value === 'fit' || value === 'wrap_content') return 'wrap_content'
+  if (!value) return fallback
+  if (value === 'fit' || value === 'wrap_content') return 'wrap_content'
   if (value === '100%' || value === 'match_parent') return 'match_parent'
   if (/^\d+(?:\.\d+)?$/.test(value)) return value + 'dp'
   if (/^\d+(?:\.\d+)?dp$/.test(value)) return value
@@ -164,9 +165,10 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
   const render = (component: AndroidScreenComponent, stack: Set<string>): string => {
     if (stack.has(component.id)) return ''
     const nextStack = new Set(stack).add(component.id)
-    const id = ids.get(component.id) ?? 'view_' + safeResourceName(component.id)
+    const id = ids.get(component.id) ?? safeResourceName(component.androidId || component.id)
+    const defaultHeight = component.kind === 'image' ? '120dp' : component.kind === 'spacer' ? '24dp' : 'wrap_content'
     const width = xmlDimension(component.width, 'match_parent')
-    const height = xmlDimension(component.height)
+    const height = xmlDimension(component.height ?? defaultHeight)
     const layoutExtra = layoutExtraAttributes(component)
     const viewExtra = viewExtraAttributes(component)
     const text = xmlEscape(component.text ?? '')
@@ -175,94 +177,88 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     const backgroundAttr = component.background && component.background !== 'transparent'
       ? ` android:background="${background}"`
       : ''
+    const sizeAttrs = `android:layout_width="${width}"\\n        android:layout_height="${height}"${layoutExtra}`
 
     if (component.kind === 'container' || component.kind === 'row' || component.kind === 'column') {
       const orientation = component.kind === 'row' ? 'horizontal' : 'vertical'
-      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
+      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\\n')
       return `    <LinearLayout
         android:id="@+id/${id}"
-        android:layout_width="${width}"
-        android:layout_height="wrap_content"
-        android:orientation="${orientation}"
-        android:padding="10dp"${backgroundAttr}>
+        ${sizeAttrs}
+        android:orientation="${orientation}"${viewExtra}${backgroundAttr}>
 ${children}
     </LinearLayout>`
     }
 
     if (component.kind === 'spacer') {
-      return `    <View android:id="@+id/${id}" android:layout_width="match_parent" android:layout_height="24dp" />`
+      return `    <View android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
     }
 
     if (component.kind === 'button') {
       return `    <Button
         android:id="@+id/${id}"
-        android:layout_width="${width}"
-        android:layout_height="wrap_content"
+        ${sizeAttrs}
         android:text="${text}"
         android:textColor="${textColor}"
         android:backgroundTint="${background}"
-        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp" />`
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${viewExtra} />`
     }
 
     if (component.kind === 'input') {
       return `    <EditText
         android:id="@+id/${id}"
-        android:layout_width="${width}"
-        android:layout_height="wrap_content"
+        ${sizeAttrs}
         android:hint="${xmlEscape(component.hint || 'Enter text...')}"
         android:textColor="${textColor}"
         android:backgroundTint="${background}"
-        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp" />`
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${viewExtra} />`
     }
 
     if (component.kind === 'switch') {
       return `    <Switch
         android:id="@+id/${id}"
-        android:layout_width="${width}"
-        android:layout_height="wrap_content"
+        ${sizeAttrs}
         android:text="${text}"
-        android:textColor="${textColor}" />`
+        android:textColor="${textColor}"${viewExtra} />`
     }
 
     if (component.kind === 'checkbox' || component.kind === 'radio') {
       const widget = component.kind === 'checkbox' ? 'CheckBox' : 'RadioButton'
-      return '    <' + widget + ' android:id="@+id/' + id + '" android:layout_width="' + width + '" android:layout_height="wrap_content" android:text="' + text + '" android:textColor="' + textColor + '" />'
+      return `    <${widget} android:id="@+id/${id}" ${sizeAttrs} android:text="${text}" android:textColor="${textColor}"${viewExtra} />`
     }
 
     if (component.kind === 'progress') {
-      return '    <ProgressBar android:id="@+id/' + id + '" style="?android:attr/progressBarStyleHorizontal" android:layout_width="' + width + '" android:layout_height="wrap_content" android:max="100" android:progress="' + Math.max(0, Math.min(100, component.progress ?? 50)) + '" />'
+      return `    <ProgressBar android:id="@+id/${id}" style="?android:attr/progressBarStyleHorizontal" ${sizeAttrs} android:max="100" android:progress="${Math.max(0, Math.min(100, component.progress ?? 50))}"${viewExtra} />`
     }
 
     if (component.kind === 'seekbar') {
-      return '    <SeekBar android:id="@+id/' + id + '" android:layout_width="' + width + '" android:layout_height="wrap_content" android:max="100" android:progress="' + Math.max(0, Math.min(100, component.progress ?? 50)) + '" />'
+      return `    <SeekBar android:id="@+id/${id}" ${sizeAttrs} android:max="100" android:progress="${Math.max(0, Math.min(100, component.progress ?? 50))}"${viewExtra} />`
     }
 
     if (component.kind === 'spinner') {
-      return '    <Spinner android:id="@+id/' + id + '" android:layout_width="' + width + '" android:layout_height="wrap_content" />'
+      return `    <Spinner android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
     }
 
     if (component.kind === 'image') {
       return `    <TextView
         android:id="@+id/${id}"
-        android:layout_width="${width}"
-        android:layout_height="120dp"
+        ${sizeAttrs}
         android:gravity="center"
         android:text="${text || 'Add image'}"
-        android:textColor="${textColor}"${backgroundAttr} />`
+        android:textColor="${textColor}"${viewExtra}${backgroundAttr} />`
     }
 
     const gravity = component.align === 'center' ? 'center' : component.align === 'right' ? 'end' : 'start'
     return `    <TextView
         android:id="@+id/${id}"
-        android:layout_width="${width}"
-        android:layout_height="wrap_content"
+        ${sizeAttrs}
         android:gravity="${gravity}"
         android:text="${text}"
         android:textColor="${textColor}"
-        android:textSize="${Math.max(8, Math.min(40, component.fontSize ?? 14))}sp"${backgroundAttr} />`
+        android:textSize="${Math.max(8, Math.min(40, component.fontSize ?? 14))}sp"${viewExtra}${backgroundAttr} />`
   }
 
-  const roots = (byParent.get(null) ?? []).map((component) => render(component, new Set())).join('\n')
+  const roots = (byParent.get(null) ?? []).map((component) => render(component, new Set())).join('\\n')
   return `<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
