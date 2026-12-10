@@ -140,7 +140,7 @@ export const importSketchwareCatalog = (
     description: str(item.description),
     documentUrl: str(item.url),
     additionalVariables: str(item.additionalVar),
-    defineAdditionalVariables: str(item.defineAdditionalVar),
+    defineAdditionalVariables: '',
     imports: lines(item.imports),
     dependencies: [],
     variableDeclaration: '',
@@ -174,6 +174,9 @@ export const importSketchwareCatalog = (
     const parsedType = parseBlockType(type, str(item.typeName))
     const id = 'sketchware-block-' + safeId(str(item.name, 'block-' + index)) + '-' + index
     const inputs = parseInputs(spec, code, type)
+    for (const input of inputs) {
+      if (input.typeName && componentByType.has(input.typeName.toLowerCase())) input.dataType = 'component'
+    }
     const requiredComponentIds = [...new Set(inputs
       .map((input) => input.typeName ? componentByType.get(input.typeName.toLowerCase())?.id : undefined)
       .filter((value): value is string => Boolean(value)))]
