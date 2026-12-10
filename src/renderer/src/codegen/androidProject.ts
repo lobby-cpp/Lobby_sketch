@@ -494,10 +494,10 @@ const buildEventMethod = (
       const variableName = (node.variableName ?? '').trim()
       if (targetId && variableName) {
         lines.push('                    View __source = findViewById(R.id.' + targetId + ');')
-        lines.push('                    if (__source instanceof TextView) AppState.variables.put(' + javaString(variableName) + ', ((TextView) __source).getText().toString());')
+        lines.push('                    if (__source instanceof CompoundButton) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) __source).isChecked()));')
+        lines.push('                    else if (__source instanceof TextView) AppState.variables.put(' + javaString(variableName) + ', ((TextView) __source).getText().toString());')
         lines.push('                    else if (__source instanceof SeekBar) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((SeekBar) __source).getProgress()));')
         lines.push('                    else if (__source instanceof Spinner) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((Spinner) __source).getSelectedItem()));')
-        lines.push('                    else if (__source instanceof CompoundButton) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) __source).isChecked()));')
       }
       lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
     } else if (node.type === 'set-visibility' || node.type === 'set-enabled') {
@@ -608,14 +608,14 @@ const buildReadableEventMethod = (
       const variableName = (node.variableName ?? '').trim()
       if (variableName) {
         lines.push(pad + 'View source_' + localId + ' = findViewById(R.id.' + componentId + ');')
-        lines.push(pad + 'if (source_' + localId + ' instanceof TextView) {')
+        lines.push(pad + 'if (source_' + localId + ' instanceof CompoundButton) {')
+        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) source_' + localId + ').isChecked()));')
+        lines.push(pad + '} else if (source_' + localId + ' instanceof TextView) {')
         lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', ((TextView) source_' + localId + ').getText().toString());')
         lines.push(pad + '} else if (source_' + localId + ' instanceof SeekBar) {')
         lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((SeekBar) source_' + localId + ').getProgress()));')
         lines.push(pad + '} else if (source_' + localId + ' instanceof Spinner) {')
         lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((Spinner) source_' + localId + ').getSelectedItem()));')
-        lines.push(pad + '} else if (source_' + localId + ' instanceof CompoundButton) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) source_' + localId + ').isChecked()));')
         lines.push(pad + '}')
       }
     } else if ((node.type === 'set-visibility' || node.type === 'set-enabled') && componentId) {
@@ -660,7 +660,7 @@ const buildReadableEventMethod = (
     '    private void ' + methodName + '() {',
     ...body,
     '    }'
-  ].join('\\n')
+  ].join('\n')
 }
 
 const powershellSdkSetup = (): string => `param(
