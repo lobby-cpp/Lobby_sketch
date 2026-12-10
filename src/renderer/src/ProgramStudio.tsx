@@ -130,8 +130,17 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     .sort((a, b) => a.order - b.order)
   const workspacePalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
   const workspacePaletteBlocks = workspacePalette
-    ? availableBlockDefinitions.filter((item) => item.paletteId === workspacePalette.id && item.name.toLowerCase().includes(workspaceBlockSearch.toLowerCase()))
+    ? model.blockDefinitions.filter((item) => item.paletteId === workspacePalette.id && item.name.toLowerCase().includes(workspaceBlockSearch.toLowerCase()))
     : []
+  const missingComponentNames = (definition: BlockDefinition) => {
+    const providerIds = model.componentDefinitions.filter((component) => component.blockIds.includes(definition.id)).map((component) => component.id)
+    const requiredIds = [...new Set([...(definition.requiredComponentIds ?? []), ...providerIds])]
+    return requiredIds.filter((id) => !installedComponentIds.has(id)).map((id) => model.componentDefinitions.find((item) => item.id === id)?.name ?? id)
+  }
+  const blockUnavailableReason = (definition: BlockDefinition) => {
+    const missing = missingComponentNames(definition)
+    return missing.length ? 'Add component first: ' + missing.join(', ') : ''
+  }
   const selectedBlock = model.blockDefinitions.find((item) => item.id === selectedBlockId)
   const selectedComponent = model.componentDefinitions.find((item) => item.id === selectedComponentId)
   const selectedGroup = model.eventGroups.find((item) => item.id === selectedGroupId) ?? model.eventGroups[0]
@@ -429,6 +438,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   const addPaletteBlock = (definitionId: string) => {
     const definition = availableBlockDefinitions.find((item) => item.id === definitionId)
     if (!definition) return
+    const unavailable = blockUnavailableReason(definition)
+    if (unavailable) { setNotice(unavailable); return }
     if (definition.kind === 'statement') {
       if (!selectedEventInstance) {
         setNotice('Attach or select an event workspace before adding statement blocks.')
@@ -872,7 +883,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             <div className="ps-workspace-block-list">
               {workspacePaletteBlocks.map((definition) => <button key={definition.id} className={'ps-workspace-block ' + definition.kind} style={{ background: definition.color }} onClick={() => addPaletteBlock(definition.id)} disabled={definition.kind === 'statement' && !selectedEventInstance} title={definition.spec || definition.description}>
                 <span>{definition.spec || definition.name}</span>
-                <small>{definition.kind}{definition.outputType ? ' · ' + definition.outputType : ''}</small>
+                <small>{blockUnavailableReason(definition) || (definition.kind + (definition.outputType ? ' · ' + definition.outputType : ''))}</small>
               </button>)}
               {workspacePaletteBlocks.length === 0 && <div className="ps-empty-note">This palette has no blocks matching the search.</div>}
             </div>
