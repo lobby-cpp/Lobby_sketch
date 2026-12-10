@@ -1,3 +1,4 @@
+import { compileBlockWorkspace, compileEventTemplate, resolveComponentRequirements, type BlockValueType, type ProgrammingProjectModel } from '../logic/programmingModel'
 export interface AndroidScreenComponent {
   id: string
   kind: string
@@ -64,6 +65,7 @@ export interface AndroidProjectModel {
   }>
   variables?: Record<string, string>
   customEvents?: AndroidCustomEventDefinition[]
+  programming?: ProgrammingProjectModel
 }
 
 export interface GeneratedAndroidFile {
@@ -288,7 +290,8 @@ const activitySource = (
   className: string,
   screen: AndroidProjectModel['screens'][number],
   classNamesByScreenId: Map<string, string>,
-  customEvents: AndroidCustomEventDefinition[]
+  customEvents: AndroidCustomEventDefinition[],
+  programming?: ProgrammingProjectModel
 ): string => {
   const components = screen.components ?? []
   const componentIds = makeComponentIds(components)
@@ -296,6 +299,74 @@ const activitySource = (
   const eventMethods: string[] = []
   const lifecycleCalls = new Map<string, string[]>()
   const events = screen.events ?? []
+  const programState = programming?.activities[screen.id]
+  const componentRequirements = resolveComponentRequirements(programState?.componentInstances ?? [], programming?.componentDefinitions ?? [])
+  const programImports = new Set<string>(componentRequirements.imports)
+  const programMethods: string[] = []
+  const javaTypeFor = (type: BlockValueType): string => ({
+    string: 'String', number: 'double', boolean: 'boolean', component: 'Object',
+    view: 'android.view.View', list: 'java.util.List<Object>', map: 'java.util.Map<String, Object>',
+    any: 'Object', void: 'void'
+  })[type]
+  const safeJavaName = (value: string, fallback = 'customBlock') => {
+    const result = value.replace(/[^A-Za-z0-9_$]/g, '_')
+    return /^[A-Za-z_$]/.test(result) ? result : fallback + result
+  }
+  const programEventInstances = programState?.eventInstances ?? []
+  for (const instance of programEventInstances) {
+    const definition = programming?.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)
+    if (!definition) continue
+    const group = programming?.eventGroups.find((item) => item.id === definition.groupId)
+    const compiled = compileBlockWorkspace(instance.rootBlockId, programState?.blocks ?? {}, programming?.blockDefinitions ?? [])
+    compiled.imports.forEach((item) => programImports.add(item))
+    definition.imports.forEach((item) => programImports.add(item))
+    if (group?.ownerKind === 'activity') {
+      const generatedTemplate = compileEventTemplate(definition, compiled.code)
+      const openBrace = generatedTemplate.indexOf('{')
+      const closeBrace = generatedTemplate.lastIndexOf('}')
+      const body = openBrace >= 0 && closeBrace > openBrace
+        ? generatedTemplate.slice(openBrace + 1, closeBrace).trim()
+        : generatedTemplate
+      const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
+      programMethods.push('    private void ' + methodName + '() {\n' + (body ? body.split('\n').map((line) => '        ' + line).join('\n') : '') + '\n    }')
+      const trigger = definition.name.trim()
+      if (['onCreate', 'onStart', 'onRestart', 'onResume', 'onPause', 'onStop', 'onDestroy', 'onBackPressed'].includes(trigger)) {
+        lifecycleCalls.set(trigger, [...(lifecycleCalls.get(trigger) ?? []), methodName])
+      }
+    } else if (group?.ownerKind === 'widget') {
+      const widget = components.find((item) => item.id === instance.ownerId)
+      const viewId = componentIds.get(instance.ownerId)
+      if (!widget || !viewId) continue
+      const owner = 'findViewById(R.id.' + viewId + ')'
+      const generated = compileEventTemplate(definition, compiled.code, owner)
+      componentBindings.push(...generated.split('\n').map((line) => '        ' + line))
+    } else if (group?.ownerKind === 'component') {
+      const componentInstance = programState?.componentInstances.find((item) => item.id === instance.ownerId)
+      if (!componentInstance) continue
+      const generated = compileEventTemplate(definition, compiled.code, componentInstance.instanceName)
+      componentBindings.push(...generated.split('\n').map((line) => '        ' + line))
+    }
+  }
+  for (const procedure of programming?.collections ?? []) {
+    const compiled = compileBlockWorkspace(procedure.rootBlockId, procedure.blocks, programming?.blockDefinitions ?? [])
+    compiled.imports.forEach((item) => programImports.add(item))
+    const methodName = safeJavaName(procedure.name)
+    const parameters = procedure.parameters.map((parameter) => javaTypeFor(parameter.dataType) + ' ' + safeJavaName(parameter.name, 'arg')).join(', ')
+    const returnType = javaTypeFor(procedure.returnType)
+    const bodyLines = compiled.code ? compiled.code.split('\n').map((line) => '        ' + line).join('\n') : ''
+    let fallbackReturn = ''
+    if (procedure.returnType !== 'void' && !/\\breturn\\s+[^;]+;/.test(compiled.code)) {
+      fallbackReturn = procedure.returnType === 'boolean' ? '        return false;'
+        : procedure.returnType === 'number' ? '        return 0;'
+        : procedure.returnType === 'string' ? '        return "";'
+        : '        return null;'
+    }
+    programMethods.push('    private ' + returnType + ' ' + methodName + '(' + parameters + ') {\n' + bodyLines + (fallbackReturn ? (bodyLines ? '\n' : '') + fallbackReturn : '') + '\n    }')
+  }
+  if (componentRequirements.cleanup.length > 0) {
+    programMethods.push('    private void cleanupProgramComponents() {\n' + componentRequirements.cleanup.map((line) => '        ' + line).join('\n') + '\n    }')
+    lifecycleCalls.set('onDestroy', [...(lifecycleCalls.get('onDestroy') ?? []), 'cleanupProgramComponents'])
+  }
 
   for (const component of components) {
     if (component.kind === 'spinner') {
@@ -457,14 +528,16 @@ const activitySource = (
     'import android.widget.Spinner;',
     'import android.widget.TextView;',
     'import android.widget.Toast;',
+    ...[...programImports].filter((item) => item && !['android.widget.Toast', 'android.view.View'].includes(item)).sort().map((item) => 'import ' + item + ';'),
     '',
     'public class ' + className + ' extends Activity {',
+    ...componentRequirements.declarations.map((line) => '    ' + line),
     '    @Override',
     '    protected void onCreate(Bundle savedInstanceState) {',
     '        super.onCreate(savedInstanceState);',
     '        setContentView(R.layout.activity_' + safeResourceName(screen.id) + ');'
   ]
-  source.push(...componentBindings, ...legacyButtonBindings)
+  source.push(...componentRequirements.initialization.map((line) => '        ' + line), ...componentBindings, ...legacyButtonBindings)
   for (const method of lifecycleCalls.get('onCreate') ?? []) source.push('        ' + method + '();')
   source.push('    }')
 
@@ -496,7 +569,7 @@ const activitySource = (
     source.push('        super.onBackPressed();', '    }')
   }
 
-  if (eventMethods.length > 0) source.push('', ...eventMethods.flatMap((method) => ['', ...method.split('\n')]))
+  if (eventMethods.length > 0 || programMethods.length > 0) source.push('', ...[...eventMethods, ...programMethods].flatMap((method) => ['', ...method.split('\n')]))
   source.push('}')
   return source.join('\n')
 }
@@ -870,6 +943,15 @@ zipStorePath=wrapper/dists
   add('gradlew.bat', gradlewBat)
   add('gradlew', gradlewUnix)
 
+  const componentDependencySet = new Set<string>()
+  for (const activity of Object.values(project.programming?.activities ?? {})) {
+    const requirements = resolveComponentRequirements(activity.componentInstances ?? [], project.programming?.componentDefinitions ?? [])
+    requirements.dependencies.forEach((dependency) => componentDependencySet.add(dependency))
+  }
+  const componentDependencyLines = componentDependencySet.size > 0
+    ? 'dependencies {\\n' + [...componentDependencySet].sort().map((dependency) => '    implementation("' + dependency.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"') + '")').join('\\n') + '\\n}'
+    : ''
+
   add('app/build.gradle.kts', `plugins {
     id("com.android.application")
 }
@@ -891,6 +973,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+${componentDependencyLines}
 `)
 
   const manifestActivities = screens.map((screen, index) => {
@@ -952,7 +1036,7 @@ ${initialVariableEntries}
         add(`app/src/main/res/drawable/bg_${drawableId}.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n    <solid android:color="${validColor(component.background, '#FFFFFF')}" />\n    <corners android:radius="${Math.max(0, component.cornerRadius ?? 0)}dp" />\n</shape>\n`)
       }
     }
-    add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId, project.customEvents ?? []))
+    add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId, project.customEvents ?? [], project.programming))
     add(`app/src/main/res/layout/activity_${safeResourceName(screen.id)}.xml`, buildLayoutXml(screen))
   }
 

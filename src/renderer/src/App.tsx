@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react'
 import { arrangeGraphNodes, componentTriggers, createGraphEvent, createGraphNode, executeGraph, isLifecycleTrigger, lifecycleTriggers, logicNodeRegistry, logicTriggerLabels, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicEventTrigger, type LogicNode, type LogicNodeType, type ScreenEvent, type GraphExecutionContext } from './logic/graph'
+import ProgramStudio from './ProgramStudio'
+import { createDefaultProgrammingModel, normalizeProgrammingModel, type ProgrammingProjectModel } from './logic/programmingModel'
 import { createAndroidProjectZip, generateAndroidProject } from './codegen/androidProject'
 import { clearSavedAndroidSdk, restoreAndroidSdkFolder, selectAndroidSdkFolder, type AndroidSdkReport } from './sdk/androidSdk'
 import {
@@ -11,7 +13,7 @@ import {
   HardDrive, FileCode2, CheckCircle2, AlertCircle, RefreshCw, ExternalLink, Package
 } from 'lucide-react'
 
-type View = 'overview' | 'designer' | 'logic' | 'code' | 'sdk'
+type View = 'overview' | 'designer' | 'logic' | 'studio' | 'code' | 'sdk'
 type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer' | 'checkbox' | 'radio' | 'progress' | 'seekbar' | 'spinner'
 
 interface ComponentInsets { top: number; right: number; bottom: number; left: number }
@@ -198,6 +200,7 @@ interface LobbyProject {
   customWidgets?: CustomWidgetDefinition[]
   customEvents?: CustomEventDefinition[]
   customBlocks?: CustomLogicBlockDefinition[]
+  programming?: ProgrammingProjectModel
   updatedAt: string
 }
 
@@ -226,16 +229,18 @@ const normalizeComponents = (items: unknown): ScreenComponent[] => {
 
 const makeProject = (name: string, components: ScreenComponent[] = []): LobbyProject => {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'myapp'
+  const screenId = makeId('screen')
   return {
     id: makeId('project'),
     name,
     packageName: 'com.example.' + slug,
     updatedAt: new Date().toISOString(),
-    screens: [{ id: makeId('screen'), name: 'MainActivity', components, events: [] }],
+    screens: [{ id: screenId, name: 'MainActivity', components, events: [] }],
     variables: {},
     customWidgets: [],
     customEvents: [],
-    customBlocks: []
+    customBlocks: [],
+    programming: createDefaultProgrammingModel([{ id: screenId, name: 'MainActivity' }])
   }
 }
 
@@ -253,6 +258,7 @@ const loadWorkspace = (): WorkspaceSnapshot => {
             customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
             customEvents: normalizeCustomEvents(project.customEvents),
             customBlocks: normalizeCustomBlocks(project.customBlocks),
+            programming: normalizeProgrammingModel(project.programming, project.screens.filter((screen: any) => screen && typeof screen.id === 'string').map((screen: any) => ({ id: screen.id, name: screen.name }))),
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
               .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components), events: normalizeEvents(screen.events) }))
@@ -1448,7 +1454,8 @@ function App() {
         <div className="side-label">BUILD</div>
         <nav className="nav-list">
           <button className={view === 'designer' ? 'nav-item active' : 'nav-item'} onClick={() => setView('designer')}><Smartphone size={17} /> <span>UI Designer</span><span className="nav-pill">NEW</span></button>
-          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Workflow size={17} /> <span>Logic Builder</span></button>
+          <button className={view === 'studio' ? 'nav-item active' : 'nav-item'} onClick={() => setView('studio')}><Workflow size={17} /> <span>Logic Builder</span></button>
+          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Blocks size={17} /> <span>Legacy Graph</span></button>
           <button className={view === 'code' ? 'nav-item active' : 'nav-item'} onClick={() => setView('code')}><Code2 size={17} /> <span>Code Editor</span></button>
           <button className={view === 'sdk' ? 'nav-item active' : 'nav-item'} onClick={() => setView('sdk')}><HardDrive size={17} /> <span>Android SDK</span></button>
         </nav>
@@ -1472,7 +1479,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
+          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Legacy Graph' : view === 'studio' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
           <div className="top-actions"><div className="search-box"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></div><button className="icon-button" title="Help"><CircleHelp size={17} /></button><div className="top-avatar">L</div></div>
         </header>
 
@@ -1491,8 +1498,8 @@ function App() {
         ) : (
           <section className="editor-page page-enter">
             <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>{activeProjectRecord?.packageName} · {activeProjectRecord?.screens.length ?? 0} screens</p></div><div className="editor-actions"><button className="secondary-button" onClick={renameActiveProject}><Pencil size={14} /> Rename</button><button className="secondary-button" onClick={exportActiveProject}><Download size={14} /> Export</button><button className="secondary-button project-delete-action" onClick={deleteActiveProject}><Trash2 size={14} /> Delete</button></div></div>
-            <div className="editor-tabs">{(['designer', 'logic', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
-            {(view === 'designer' || view === 'logic') && activeProjectRecord && <div className="screen-manager-bar">
+            <div className="editor-tabs">{(['designer', 'studio', 'logic', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'studio' ? <Blocks size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'studio' ? 'Logic Builder' : item === 'logic' ? 'Legacy Graph' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
+            {(view === 'designer' || view === 'logic' || view === 'studio') && activeProjectRecord && <div className="screen-manager-bar">
               <div className="screen-manager-title"><span>SCREENS</span><strong>{activeScreen?.name ?? 'No screen'}</strong></div>
               <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
               <div className="screen-manager-actions"><button className="screen-add-button" onClick={() => setShowNewScreen(true)}><Plus size={14} /> New screen</button><button title="Rename screen" onClick={renameActiveScreen} disabled={!activeScreen}><Pencil size={13} /></button><button title="Delete screen" onClick={deleteActiveScreen} disabled={!activeScreen || activeProjectRecord.screens.length <= 1}><Trash2 size={13} /></button></div>
@@ -1744,6 +1751,13 @@ function App() {
                 </aside>
               </div>
             </div>}
+            {view === 'studio' && activeProjectRecord && activeScreen && <ProgramStudio
+              model={activeProjectRecord.programming ?? normalizeProgrammingModel(undefined, activeProjectRecord.screens.map((screen) => ({ id: screen.id, name: screen.name })))}
+              activityId={activeScreen.id}
+              activityName={activeScreen.name}
+              screenComponents={components.map((item) => ({ id: item.id, androidId: item.androidId, kind: item.kind, text: item.text }))}
+              onChange={(programming) => setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({ ...project, programming, updatedAt: new Date().toISOString() })))}
+            />}
             {view === 'sdk' && <div className="sdk-workspace">
               <div className="sdk-heading"><div><div className="eyebrow"><span className="status-dot" /> ANDROID TOOLCHAIN</div><h2>SDK & Build Setup</h2><p>Connect an existing Android SDK or install the required tools for generated projects.</p></div><div className="sdk-requirement"><strong>JDK 17+</strong><span>AGP 8.13.2 · Gradle 8.13 · API 36</span></div></div>
               <div className="sdk-status-card">
