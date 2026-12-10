@@ -655,6 +655,22 @@ function App() {
                     {selectedComponent.onClickAction === 'message' && <label className="property-field"><span>MESSAGE</span><input value={selectedComponent.clickMessage ?? ''} placeholder="Welcome to LobbyDroid!" onChange={(event) => updateSelectedComponent({ clickMessage: event.target.value })} /></label>}
                     <p className="event-hint">Click this button in the phone preview to test its action.</p>
                   </div>}
+                  {selectedComponent.kind === 'button' && <div className="event-properties-section">
+                    <div className="event-section-title"><MousePointerClick size={13} /> CLICK EVENT</div>
+                    <label className="property-field"><span>ON CLICK</span><select value={selectedComponent.onClickAction ?? 'none'} onChange={(event) => {
+                      const action = event.target.value as NonNullable<ScreenComponent['onClickAction']>
+                      const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)
+                      updateSelectedComponent({
+                        onClickAction: action,
+                        targetScreenId: action === 'navigate' ? (selectedComponent.targetScreenId || firstDestination?.id || '') : selectedComponent.targetScreenId
+                      })
+                    }}><option value="none">Do nothing</option><option value="navigate">Navigate to screen</option><option value="message">Show message</option></select></label>
+                    {selectedComponent.onClickAction === 'navigate' && <label className="property-field"><span>DESTINATION SCREEN</span><select value={selectedComponent.targetScreenId ?? ''} disabled={!activeProjectRecord || activeProjectRecord.screens.length < 2} onChange={(event) => updateSelectedComponent({ targetScreenId: event.target.value })}>
+                      <option value="">Choose a screen</option>{activeProjectRecord?.screens.filter((screen) => screen.id !== activeScreenId).map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}
+                    </select>{activeProjectRecord && activeProjectRecord.screens.length < 2 && <span className="property-help">Create another screen to enable navigation.</span>}</label>}
+                    {selectedComponent.onClickAction === 'message' && <label className="property-field"><span>MESSAGE</span><input value={selectedComponent.clickMessage ?? ''} placeholder="Welcome to LobbyDroid!" onChange={(event) => updateSelectedComponent({ clickMessage: event.target.value })} /></label>}
+                    <p className="event-hint">Click this button in the phone preview to test its action.</p>
+                  </div>}
                   <label className="property-field"><span>PARENT LAYOUT</span><select value={selectedComponent.parentId ?? ''} onChange={(event) => updateSelectedComponent({ parentId: event.target.value || null })}><option value="">Screen root</option>{allowedParentComponents.map((parent) => <option key={parent.id} value={parent.id}>{parent.kind.toUpperCase()} · {parent.text || parent.id.slice(0, 12)}</option>)}</select></label>
                   <label className="property-field"><span>WIDTH</span><select value={selectedComponent.width} onChange={(event) => updateSelectedComponent({ width: event.target.value })}><option value="100%">Match parent</option><option value="fit">Wrap content</option><option value="80%">80%</option><option value="60%">60%</option></select></label>
                   {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'input') && <>
