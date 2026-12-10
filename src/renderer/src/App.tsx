@@ -398,7 +398,7 @@ function App() {
       ?? generatedProjectFiles.find((file) => file.path.startsWith('app/src/main/java/') && /Activity\\.java$/.test(file.path))
       ?? generatedProjectFiles.find((file) => file.path.startsWith('app/src/main/java/') && file.path.endsWith('.java'))
     if (preferred && preferred.path !== activeGeneratedFile?.path) setSelectedGeneratedFile(preferred.path)
-  }, [view, activeProjectId, activeScreenId, generatedProjectFiles, activeGeneratedFile?.path])
+  }, [view, activeProjectId, activeScreenId])
 
   useEffect(() => {
     try {
@@ -1471,7 +1471,7 @@ function App() {
         <nav className="nav-list">
           <button className={view === 'designer' ? 'nav-item active' : 'nav-item'} onClick={() => setView('designer')}><Smartphone size={17} /> <span>UI Designer</span><span className="nav-pill">NEW</span></button>
           <button className={view === 'studio' ? 'nav-item active' : 'nav-item'} onClick={() => setView('studio')}><Workflow size={17} /> <span>Logic Builder</span></button>
-          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Blocks size={17} /> <span>Legacy Graph</span></button>
+          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Blocks size={17} /> <span>Legacy Graph · compatibility</span></button>
           <button className={view === 'code' ? 'nav-item active' : 'nav-item'} onClick={() => setView('code')}><Code2 size={17} /> <span>Code Editor</span></button>
           <button className={view === 'sdk' ? 'nav-item active' : 'nav-item'} onClick={() => setView('sdk')}><HardDrive size={17} /> <span>Android SDK</span></button>
         </nav>
