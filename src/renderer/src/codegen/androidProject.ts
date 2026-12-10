@@ -394,7 +394,7 @@ if ($androidCli) {
     if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
 }
 
-$projectRoot = Split-Path -Parent $PSScriptRoot
+$projectRoot = (Get-Location).Path
 $sdkForProperties = [System.IO.Path]::GetFullPath($SdkRoot).Replace([char]92, [char]47)
 Set-Content -Path (Join-Path $projectRoot "local.properties") -Value "sdk.dir=$sdkForProperties" -Encoding ASCII
 Write-Host "SDK configured. local.properties has been written to the project root." -ForegroundColor Green
