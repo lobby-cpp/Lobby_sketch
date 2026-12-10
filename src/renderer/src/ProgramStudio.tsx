@@ -131,6 +131,15 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   const selectedEventDef = selectedEventInstance
     ? model.eventDefinitions.find((item) => item.id === selectedEventInstance.eventDefinitionId)
     : undefined
+  const selectedEventOwnerName = selectedEventInstance
+    ? (model.eventGroups.find((group) => group.id === selectedEventDef?.groupId)?.ownerKind === 'activity'
+      ? activityName
+      : screenComponents.find((item) => item.id === selectedEventInstance.ownerId)?.androidId
+        || screenComponents.find((item) => item.id === selectedEventInstance.ownerId)?.text
+        || activity.componentInstances.find((item) => item.id === selectedEventInstance.ownerId)?.instanceName
+        || selectedEventInstance.ownerId)
+    : activityName
+  const resolvedEventSpec = selectedEventDef?.spec.replaceAll('###', selectedEventOwnerName) ?? ''
   const selectedEventBlocks = activity.blocks
   const compiled = compileBlockWorkspace(selectedEventInstance?.rootBlockId ?? null, selectedEventBlocks, model.blockDefinitions)
   const eventCode = selectedEventDef ? compileEventTemplate(selectedEventDef, compiled.code, selectedEventInstance?.ownerId ?? 'this') : ''
@@ -303,9 +312,14 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     const definition = model.eventDefinitions.find((item) => item.id === eventToAdd)
     if (!definition) return
     const group = model.eventGroups.find((item) => item.id === definition.groupId)
-    const ownerId = eventOwnerToAdd || (group?.ownerKind === 'activity' ? activityId : '')
+    let ownerId = activityId
+    if (group?.ownerKind === 'widget') {
+      ownerId = screenComponents.some((item) => item.id === eventOwnerToAdd) ? eventOwnerToAdd : ''
+    } else if (group?.ownerKind === 'component' || group?.ownerKind === 'custom') {
+      ownerId = activity.componentInstances.some((item) => item.id === eventOwnerToAdd) ? eventOwnerToAdd : ''
+    }
     if (!ownerId) {
-      setNotice('Choose the widget or component that owns this event.')
+      setNotice('Choose an installed widget or component that owns this event.')
       return
     }
     const instance: EventInstance = {
@@ -701,7 +715,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
           <div className="ps-empty-note">Value blocks connect to typed sockets. Statement blocks form a chain or nested stack.</div>
         </aside>
         <main className="ps-workspace-main">
-          <div className="ps-detail-heading"><div><h3>{selectedEventDef?.name ?? 'Select an event'}</h3><p>{selectedEventDef ? selectedEventDef.description : 'Attach an event definition to this activity to begin.'}</p></div><span className="ps-owner-tag">{activityName}</span></div>
+          <div className="ps-detail-heading"><div><h3>{selectedEventDef?.name ?? 'Select an event'}</h3><p>{selectedEventDef ? selectedEventDef.description : 'Attach an event definition to this activity to begin.'}</p></div><span className="ps-owner-tag">{activityName}</span></div>{selectedEventDef && <div className="ps-event-spec-preview">{resolvedEventSpec}</div>}
           {selectedEventInstance ? <div className="ps-workspace-canvas">
             {selectedEventInstance.rootBlockId ? renderStack(selectedEventInstance.rootBlockId) : <div className="ps-empty">This event has no blocks yet. Add a statement block from the left panel.</div>}
           </div> : <div className="ps-empty">No event workspace is attached to {activityName}. Add one from the left panel or the Events manager.</div>}
