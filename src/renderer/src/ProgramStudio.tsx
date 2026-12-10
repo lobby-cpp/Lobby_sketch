@@ -94,8 +94,10 @@ const fieldLabel = (label: string, value: string, onChange: (value: string) => v
 )
 
 export default function ProgramStudio({ model, activityId, activityName, screenComponents, onChange }: ProgramStudioProps) {
-  const [section, setSection] = useState<StudioSection>('palettes')
+  const [section, setSection] = useState<StudioSection>('workspace')
   const [selectedPaletteId, setSelectedPaletteId] = useState(model.palettes[0]?.id ?? '')
+  const [workspacePaletteSearch, setWorkspacePaletteSearch] = useState('')
+  const [workspaceBlockSearch, setWorkspaceBlockSearch] = useState('')
   const [selectedBlockId, setSelectedBlockId] = useState(model.blockDefinitions[0]?.id ?? '')
   const [blockDraft, setBlockDraft] = useState<BlockDefinition>(() => model.blockDefinitions[0] ?? emptyBlock(model.palettes[0]?.id ?? '', '#4C9BE8'))
   const [selectedComponentId, setSelectedComponentId] = useState(model.componentDefinitions[0]?.id ?? '')
@@ -121,6 +123,14 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     activityId, componentInstances: [], eventInstances: [], blocks: {}
   }
   const selectedPalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
+  const visibleWorkspacePalettes = model.palettes
+    .filter((palette) => palette.name.toLowerCase().includes(workspacePaletteSearch.toLowerCase()))
+    .slice()
+    .sort((a, b) => a.order - b.order)
+  const workspacePalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
+  const workspacePaletteBlocks = workspacePalette
+    ? availableBlockDefinitions.filter((item) => item.paletteId === workspacePalette.id && item.name.toLowerCase().includes(workspaceBlockSearch.toLowerCase()))
+    : []
   const selectedBlock = model.blockDefinitions.find((item) => item.id === selectedBlockId)
   const selectedComponent = model.componentDefinitions.find((item) => item.id === selectedComponentId)
   const selectedGroup = model.eventGroups.find((item) => item.id === selectedGroupId) ?? model.eventGroups[0]
@@ -415,6 +425,64 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       return { ...current, blocks, eventInstances: nextEventInstances }
     })
   }
+  const addPaletteBlock = (definitionId: string) => {
+    const definition = availableBlockDefinitions.find((item) => item.id === definitionId)
+    if (!definition) return
+    if (definition.kind === 'statement') {
+      if (!selectedEventInstance) {
+        setNotice('Attach or select an event workspace before adding statement blocks.')
+        return
+      }
+      addBlockToStack(definitionId)
+      return
+    }
+    if (definition.kind === 'event') {
+      setNotice('This is an event definition. Attach it from the Event Workspaces panel.')
+      return
+    }
+    if (!selectedEventInstance?.rootBlockId) {
+      setNotice('Add a statement block first, then connect this value block to one of its value inputs.')
+      return
+    }
+    const compatible = (type: BlockValueType) => type === 'any' || !definition.outputType || definition.outputType === 'any' || definition.outputType === type
+    const findSocket = (blockId: string | null, visited = new Set<string>()): { parentId: string; inputId: string } | null => {
+      if (!blockId || visited.has(blockId)) return null
+      visited.add(blockId)
+      const instance = activity.blocks[blockId]
+      const parentDefinition = instance && model.blockDefinitions.find((item) => item.id === instance.definitionId)
+      if (!instance || !parentDefinition) return null
+      for (const input of parentDefinition.inputs) {
+        if (input.kind === 'value' && !instance.inputs[input.id] && compatible(input.dataType)) return { parentId: instance.id, inputId: input.id }
+      }
+      for (const input of parentDefinition.inputs) {
+        if (input.kind === 'statement') {
+          const nested = findSocket(instance.inputs[input.id] ?? null, visited)
+          if (nested) return nested
+        }
+      }
+      return findSocket(instance.nextId, visited)
+    }
+    const socket = findSocket(selectedEventInstance.rootBlockId)
+    if (!socket) {
+      setNotice('No empty compatible value input was found. Select a block with a matching value socket first.')
+      return
+    }
+    const instance = createBlockInstance(definition)
+    updateActivity((current) => {
+      const parent = current.blocks[socket.parentId]
+      if (!parent || parent.inputs[socket.inputId]) return current
+      return {
+        ...current,
+        blocks: {
+          ...current.blocks,
+          [instance.id]: instance,
+          [socket.parentId]: { ...parent, inputs: { ...parent.inputs, [socket.inputId]: instance.id } }
+        }
+      }
+    })
+    setNotice(definition.name + ' connected to the next compatible value input.')
+  }
+
   const addProcedureStatement = (procedureId: string, definitionId: string) => {
     const definition = model.blockDefinitions.find((item) => item.id === definitionId)
     const procedure = model.collections.find((item) => item.id === procedureId)
@@ -549,6 +617,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       }
       commit(next)
       setSelectedPaletteId(imported.palettes[0]?.id ?? '')
+      setWorkspacePaletteSearch('')
+      setWorkspaceBlockSearch('')
       setSelectedBlockId(imported.blockDefinitions[0]?.id ?? '')
       setSelectedGroupId(imported.eventGroups[0]?.id ?? '')
       setSelectedEventDefinitionId(imported.eventDefinitions[0]?.id ?? '')
