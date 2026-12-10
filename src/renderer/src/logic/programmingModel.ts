@@ -605,10 +605,10 @@ export const resolveComponentRequirements = (
     const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass, ...instance.configuration }
     const positional = [values.instanceName, values.variableTypeName, values.typeName, values.buildClass, ...Object.values(instance.configuration)]
     if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values, positional))
-    if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values, positional))
-    if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values, positional))
-    if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values, positional))
-    if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values, positional))
+    if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values, positional).replaceAll('###', values.instanceName))
+    if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values, positional).replaceAll('###', values.instanceName))
+    if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values, positional).replaceAll('###', values.instanceName))
+    if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values, positional).replaceAll('###', values.instanceName))
   }
   return { imports: [...imports].sort(), dependencies: [...dependencies].sort(), declarations, initialization, cleanup }
 }
