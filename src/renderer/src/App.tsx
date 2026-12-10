@@ -327,13 +327,16 @@ function App() {
     const existing = activeScreen?.events?.find((event) => event.componentId === button.id)
     setLogicComponentId(button.id)
     if (existing) {
-      setSelectedLogicNodeId(existing.nodes.find((node) => node.type === 'event')?.id ?? '')
+      const triggerId = existing.nodes.find((node) => node.type === 'event')?.id ?? ''
+      setSelectedLogicNodeId(triggerId)
+      setSelectedLogicNodeIds(triggerId ? [triggerId] : [])
       setConnectionPort('next')
       return
     }
     const nextEvent = createGraphEvent(button.id)
     updateScreenEvents((events) => [...events, nextEvent])
     setSelectedLogicNodeId(nextEvent.nodes[0].id)
+    setSelectedLogicNodeIds([nextEvent.nodes[0].id])
     setConnectionPort('next')
   }
 
@@ -343,6 +346,7 @@ function App() {
     const node = createGraphNode(type, 360 + (selectedLogicEvent.nodes.length % 3) * 270, 90 + Math.floor(selectedLogicEvent.nodes.length / 3) * 190, firstDestination)
     updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, nodes: [...event.nodes, node] } : event))
     setSelectedLogicNodeId(node.id)
+    setSelectedLogicNodeIds([node.id])
   }
 
   const updateLogicNode = (nodeId: string, patch: Partial<LogicNode>) => {
@@ -383,6 +387,7 @@ function App() {
     if (!selectedLogicEvent) return
     updateScreenEvents((events) => events.filter((event) => event.id !== selectedLogicEvent.id))
     setSelectedLogicNodeId('')
+    setSelectedLogicNodeIds([])
   }
 
   const selectGraphNode = (nodeId: string, additive = false) => {
@@ -397,6 +402,7 @@ function App() {
   }
 
   const startGraphNodeDrag = (event: ReactMouseEvent<HTMLDivElement>, node: LogicNode) => {
+    if (event.shiftKey) return
     const canvas = event.currentTarget.closest('.graph-canvas') as HTMLDivElement | null
     if (!canvas || pendingGraphConnection) return
     const bounds = canvas.getBoundingClientRect()
@@ -613,6 +619,17 @@ function App() {
       window.removeEventListener('blur', onBlur)
     }
   }, [view, selectedLogicEvent, selectedLogicNodeIds])
+
+  useEffect(() => {
+    const viewport = graphScrollRef.current
+    if (!viewport || view !== 'logic') return
+    setGraphViewport({
+      left: viewport.scrollLeft / graphZoom,
+      top: viewport.scrollTop / graphZoom,
+      width: viewport.clientWidth / graphZoom,
+      height: viewport.clientHeight / graphZoom
+    })
+  }, [graphZoom, view, selectedLogicEvent?.id])
 
   const navigatePreviewToScreen = (screenId: string) => {
     const destination = activeProjectRecord?.screens.find((screen) => screen.id === screenId)
@@ -1029,7 +1046,7 @@ function App() {
                     <button className="graph-create-event" onClick={addLogicEvent}><Plus size={14} /> {activeScreen?.events?.some((event) => event.componentId === logicComponentId) ? 'Open selected event' : 'Create button event'}</button>
                     <div className="graph-event-list">{logicButtons.filter((button) => activeScreen?.events?.some((event) => event.componentId === button.id)).map((button) => {
                       const event = activeScreen?.events?.find((item) => item.componentId === button.id)
-                      return <button key={button.id} className={logicComponentId === button.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicComponentId(button.id); setSelectedLogicNodeId(event?.nodes.find((node) => node.type === 'event')?.id ?? ''); setConnectionPort('next') }}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{Math.max(0, (event?.nodes.length ?? 1) - 1)}</small></button>
+                      return <button key={button.id} className={logicComponentId === button.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicComponentId(button.id); const triggerId = event?.nodes.find((node) => node.type === 'event')?.id ?? ''; setSelectedLogicNodeId(triggerId); setSelectedLogicNodeIds(triggerId ? [triggerId] : []); setConnectionPort('next') }}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{Math.max(0, (event?.nodes.length ?? 1) - 1)}</small></button>
                     })}</div>
                   </>}
                   <div className="graph-palette">
