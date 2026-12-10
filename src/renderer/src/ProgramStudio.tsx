@@ -198,14 +198,17 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     const nextInputs = parsed.map((token, index): BlockInputDefinition => ({
       id: 'arg' + (index + 1),
       name: 'arg' + (index + 1),
-      label: token.typeName ? titleCase(token.typeName) : 'Input ' + (index + 1),
-      kind: token.dataType === 'component' ? 'field' : 'value',
-      dataType: token.dataType ?? 'any',
+      label: token.typeName ? titleCase(token.typeName) : token.dataType === 'number' ? 'Number' : token.dataType === 'boolean' ? 'Boolean' : 'Value',
+      kind: 'field',
+      dataType: token.dataType === 'component' ? 'any' : token.dataType ?? 'any',
+      typeName: token.typeName,
+      inputOnly: token.inputOnly,
       defaultValue: '',
       required: false
     }))
     setBlockDraft({ ...blockDraft, inputs: nextInputs })
   }
+
   const addPalette = () => {
     const name = newPaletteName.trim()
     if (!name) return
@@ -524,7 +527,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       const findFile = (name: string, predicate: (value: unknown) => boolean) =>
         parsed.find((item) => item.name === name)?.value ?? parsed.find((item) => predicate(item.value))?.value
       const blockData = findFile('block.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'palette' in row && 'spec' in row && 'code' in row))
-      const paletteData = findFile('palette.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'color' in row && 'name' in row) && !('spec' in (value[0] ?? {})))
+      const paletteData = findFile('palette.json', (value) => Array.isArray(value) && value.length > 0 && value.every((row) => row && typeof row === 'object' && 'color' in row && 'name' in row && !('spec' in row)))
       const componentData = findFile('component.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'buildClass' in row && 'typeName' in row))
       const eventData = findFile('events.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'headerSpec' in row && 'listener' in row))
       const listenerData = findFile('listeners.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'code' in row && 's' in row && 'name' in row))
