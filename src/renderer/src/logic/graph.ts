@@ -63,7 +63,7 @@ type LegacyBlock = {
 const makeId = (prefix: string) =>
   prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)
 
-const nodeTypes: LogicNodeType[] = ['event', 'message', 'navigate', 'set-variable', 'condition']
+const nodeTypes: LogicNodeType[] = logicNodeRegistry.map((definition) => definition.type)
 const operators: LogicConditionOperator[] = ['equals', 'not-equals', 'contains', 'is-empty', 'not-empty']
 
 export const createGraphNode = (
