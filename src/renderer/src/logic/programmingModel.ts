@@ -327,7 +327,7 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
 
 export const parseBlockSpec = (spec: string): BlockSpecToken[] => {
   const tokens: BlockSpecToken[] = []
-  const matcher = /%(s|d|b|m(?:\.([A-Za-z0-9_$]+))?)/g
+  const matcher = /%(s|d|b|m(?:\.([A-Za-z0-9_$<>.,]+))?)(\.inputOnly)?/g
   let cursor = 0
   let match: RegExpExecArray | null
   while ((match = matcher.exec(spec)) !== null) {
@@ -553,7 +553,7 @@ export const applyCodeTemplate = (
   let result = template
   for (const [key, value] of Object.entries(values)) result = result.replaceAll('{{' + key + '}}', value)
   // Sketchware-compatible positional placeholders: %1$s, %2$s, ...
-  result = result.replace(/%(\\d+)\\$s/g, (placeholder, indexText: string) => {
+  result = result.replace(/%(\d+)\$s/g, (placeholder, indexText: string) => {
     const index = Number(indexText) - 1
     return Number.isInteger(index) && index >= 0 && index < positionalValues.length
       ? positionalValues[index]
@@ -601,7 +601,7 @@ export const resolveComponentRequirements = (
     definition.imports.forEach((item) => imports.add(item))
     definition.dependencies.forEach((item) => dependencies.add(item))
     const rawVariableType = definition.variableTypeName.split('<')[0].trim()
-    if (/^[a-z][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+$/.test(rawVariableType) && !rawVariableType.startsWith('java.lang.')) {
+    if (/^[a-z][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)+$/.test(rawVariableType) && !rawVariableType.startsWith('java.lang.')) {
       imports.add(rawVariableType)
     }
     const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass, ...instance.configuration }
