@@ -569,7 +569,7 @@ const activitySource = (
     source.push('        super.onBackPressed();', '    }')
   }
 
-  if (eventMethods.length > 0) source.push('', ...eventMethods.flatMap((method) => ['', ...method.split('\n')]))
+  if (eventMethods.length > 0 || programMethods.length > 0) source.push('', ...[...eventMethods, ...programMethods].flatMap((method) => ['', ...method.split('\n')]))
   source.push('}')
   return source.join('\n')
 }
