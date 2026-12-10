@@ -628,16 +628,23 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
         listenerTemplates: imported.listenerTemplates
       }
       commit(next)
-      setSelectedPaletteId(imported.palettes[0]?.id ?? '')
+      const firstImportedPalette = imported.palettes.find((item) => item.id.startsWith('sketchware-palette-')) ?? imported.palettes[0]
+      setSelectedPaletteId(firstImportedPalette?.id ?? '')
       setWorkspacePaletteSearch('')
       setWorkspaceBlockSearch('')
-      setSelectedBlockId(imported.blockDefinitions[0]?.id ?? '')
-      setSelectedGroupId(imported.eventGroups[0]?.id ?? '')
-      setSelectedEventDefinitionId(imported.eventDefinitions[0]?.id ?? '')
-      setNotice('Imported ' + imported.palettes.length + ' palettes, ' + imported.blockDefinitions.length + ' blocks, ' +
-        imported.componentDefinitions.length + ' components, ' + imported.eventDefinitions.length + ' events and ' +
-        imported.listenerTemplates.length + ' listener templates.' +
-        (imported.warnings.length ? ' ' + imported.warnings.length + ' blocks were skipped due to missing palettes.' : ''))
+      setSelectedBlockId(imported.blockDefinitions.find((item) => item.id.startsWith('sketchware-block-'))?.id ?? imported.blockDefinitions[0]?.id ?? '')
+      setSelectedGroupId(imported.eventGroups.find((item) => item.id.startsWith('sketchware-event-group-'))?.id ?? imported.eventGroups[0]?.id ?? '')
+      setSelectedEventDefinitionId(imported.eventDefinitions.find((item) => item.id.startsWith('sketchware-event-'))?.id ?? imported.eventDefinitions[0]?.id ?? '')
+      setSection('workspace')
+      const importedPaletteCount = imported.palettes.filter((item) => item.id.startsWith('sketchware-palette-')).length
+      const importedBlockCount = imported.blockDefinitions.filter((item) => item.id.startsWith('sketchware-block-')).length
+      const importedComponentCount = imported.componentDefinitions.filter((item) => item.id.startsWith('sketchware-component-')).length
+      const importedEventCount = imported.eventDefinitions.filter((item) => item.id.startsWith('sketchware-event-')).length
+      const importedListenerCount = imported.listenerTemplates.filter((item) => item.id.startsWith('sketchware-listener-')).length
+      setNotice('Imported ' + importedPaletteCount + ' palettes, ' + importedBlockCount + ' blocks, ' +
+        importedComponentCount + ' components, ' + importedEventCount + ' events and ' +
+        importedListenerCount + ' listener templates.' +
+        (imported.warnings.length ? ' ' + imported.warnings.length + ' catalog warnings were reported.' : ''))
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not import the Sketchware JSON files.')
     }
