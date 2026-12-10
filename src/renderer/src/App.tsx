@@ -908,6 +908,24 @@ function App() {
     }
   }
 
+  const rescanSdkDirectory = async () => {
+    setSdkBusy(true)
+    setSdkError('')
+    try {
+      const report = await restoreAndroidSdkFolder()
+      if (!report) {
+        setSdkReport(null)
+        setSdkError('The saved folder permission has expired. Select the SDK folder again.')
+      } else {
+        setSdkReport(report)
+      }
+    } catch (error) {
+      setSdkError(error instanceof Error ? error.message : 'Could not rescan the Android SDK folder.')
+    } finally {
+      setSdkBusy(false)
+    }
+  }
+
   const forgetSdkDirectory = async () => {
     setSdkBusy(true)
     setSdkError('')
@@ -1226,7 +1244,7 @@ function App() {
               <div className="sdk-heading"><div><div className="eyebrow"><span className="status-dot" /> ANDROID TOOLCHAIN</div><h2>SDK & Build Setup</h2><p>Connect an existing Android SDK or install the required tools for generated projects.</p></div><div className="sdk-requirement"><strong>JDK 17+</strong><span>AGP 8.13.2 · Gradle 8.13 · API 36</span></div></div>
               <div className="sdk-status-card">
                 <div className="sdk-status-top"><div className="sdk-status-icon"><HardDrive size={20} /></div><div><span>ANDROID SDK LOCATION</span><strong>{sdkReport?.directoryName ?? 'No SDK folder selected'}</strong><small>{sdkReport ? 'Folder access granted for inspection' : 'Choose the root Android SDK directory on this computer.'}</small></div><span className={sdkReport?.readyForLobbyDroid ? 'sdk-state ready' : 'sdk-state missing'}>{sdkReport?.readyForLobbyDroid ? 'READY' : 'NOT CONFIGURED'}</span></div>
-                <div className="sdk-status-actions"><button className="primary-button" onClick={chooseSdkDirectory} disabled={sdkBusy}><FolderOpen size={15} /> {sdkBusy ? 'Checking folder…' : sdkReport ? 'Change SDK folder' : 'Select SDK folder'}</button>{sdkReport && <button className="secondary-button" onClick={forgetSdkDirectory} disabled={sdkBusy}>Forget selection</button>}<button className="secondary-button" onClick={downloadSdkSetupScript}><Download size={14} /> Download setup script</button></div>
+                <div className="sdk-status-actions"><button className="primary-button" onClick={chooseSdkDirectory} disabled={sdkBusy}><FolderOpen size={15} /> {sdkBusy ? 'Checking folder…' : sdkReport ? 'Change SDK folder' : 'Select SDK folder'}</button>{sdkReport && <button className="secondary-button" onClick={rescanSdkDirectory} disabled={sdkBusy}><RefreshCw size={13} /> Rescan</button>}{sdkReport && <button className="secondary-button" onClick={forgetSdkDirectory} disabled={sdkBusy}>Forget selection</button>}<button className="secondary-button" onClick={downloadSdkSetupScript}><Download size={14} /> Download setup script</button></div>
                 {sdkError && <div className="sdk-error"><AlertCircle size={13} /> {sdkError}</div>}
               </div>
               {sdkReport && <div className="sdk-package-grid">
