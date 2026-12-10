@@ -313,6 +313,7 @@ function App() {
     setComponents(screen.components)
     setSelectedComponentId(screen.components[0]?.id ?? null)
     setView('designer')
+    setImportError('')
   }
 
   const switchScreen = (screenId: string) => {
@@ -339,6 +340,7 @@ function App() {
     setShowNewProject(false)
     setProjectName('Untitled App')
     setView('designer')
+    setImportError('')
   }
 
   const createScreen = () => {
@@ -356,6 +358,7 @@ function App() {
     setShowNewScreen(false)
     setScreenName('NewScreen')
     setView('designer')
+    setImportError('')
   }
 
   const renameActiveScreen = () => {
@@ -428,7 +431,7 @@ function App() {
     anchor.href = url
     anchor.download = projectToExport.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.lobbydroid.json'
     anchor.click()
-    URL.revokeObjectURL(url)
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const importProjectFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -452,9 +455,13 @@ function App() {
           components: normalizeComponents(screen.components)
         }))
       }
-      const uniqueName = projects.some((project) => project.name.toLowerCase() === imported.name.toLowerCase())
-        ? imported.name + ' (Imported)'
-        : imported.name
+      const originalName = imported.name
+      let uniqueName = originalName
+      let suffix = 1
+      while (projects.some((project) => project.name.toLowerCase() === uniqueName.toLowerCase())) {
+        suffix += 1
+        uniqueName = originalName + ' (Imported ' + suffix + ')'
+      }
       imported.name = uniqueName
       setProjects((items) => [imported, ...items])
       setActiveProjectId(imported.id)
