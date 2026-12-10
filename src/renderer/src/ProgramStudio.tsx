@@ -860,10 +860,14 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             <span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span>
           </button>)}
           <div className="ps-attach-row vertical">
-            <select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}>
+            <select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); setEventOwnerToAdd(''); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}>
               <option value="">Choose event definition…</option>
               {model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
+            {selectedEventOwnerOptions.length > 0 && <select value={eventOwnerToAdd} onChange={(event) => setEventOwnerToAdd(event.target.value)}>
+              <option value="">Choose event owner…</option>
+              {selectedEventOwnerOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>}
             <button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button>
           </div>
           <div className="ps-divider" />
