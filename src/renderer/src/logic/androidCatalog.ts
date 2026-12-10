@@ -77,7 +77,8 @@ export const androidExtraPalettes: PaletteDefinition[] = [
   palette('android-lists', 'Lists & Collections', '#C07832', 23, 'Create and manipulate Java lists.'),
   palette('android-intent', 'Intent', '#258ABF', 24, 'Create intents, add extras and navigate between Android screens.'),
   palette('android-storage', 'Shared Preferences', '#A17852', 25, 'Persist small key/value settings on the device.'),
-  palette('android-device', 'Device & Sensors', '#8870B7', 26, 'Use Android device services such as vibration and speech.')
+  palette('android-device', 'Device & Sensors', '#8870B7', 26, 'Use Android device services such as vibration and speech.'),
+  palette('android-audio', 'Audio & Playback', '#9A5E77', 27, 'Play media and control audio on the device.')
 ]
 
 const intentId = 'android-component-intent'
@@ -86,6 +87,9 @@ const calendarId = 'android-component-calendar'
 const timerId = 'android-component-timer'
 const vibratorId = 'android-component-vibrator'
 const speechId = 'android-component-text-to-speech'
+const clipboardId = 'android-component-clipboard'
+const handlerId = 'android-component-handler'
+const mediaPlayerId = 'android-component-media-player'
 
 export const androidExtraBlocks: BlockDefinition[] = [
   makeBlock('android-toast-show', 'text', 'Show Toast', 'statement', 'show toast %message', [
@@ -204,13 +208,13 @@ export const androidExtraBlocks: BlockDefinition[] = [
   ], 'startActivity({{intent}});', undefined, [], [intentId]),
   makeBlock('android-preferences-put-string', 'android-storage', 'Save Text Preference', 'statement', 'save %value with key %key in %preferences', [
     field('preferences', 'Preferences', 'component', 'preferences1', 'SharedPreferences'),
-    value('key', 'Key', 'string', '"key"'),
-    value('value', 'Value', 'string', '""')
+    value('key', 'Key', 'string', 'key'),
+    value('value', 'Value', 'string', '')
   ], '{{preferences}}.edit().putString({{key}}, {{value}}).apply();', undefined, [], [preferencesId]),
   makeBlock('android-preferences-get-string', 'android-storage', 'Read Text Preference', 'value', 'read text key %key from %preferences default %default', [
     field('preferences', 'Preferences', 'component', 'preferences1', 'SharedPreferences'),
-    value('key', 'Key', 'string', '"key"'),
-    value('default', 'Default', 'string', '""')
+    value('key', 'Key', 'string', 'key'),
+    value('default', 'Default', 'string', '')
   ], '{{preferences}}.getString({{key}}, {{default}})', 'string', [], [preferencesId]),
   makeBlock('android-preferences-put-boolean', 'android-storage', 'Save Boolean Preference', 'statement', 'save %value with key %key in %preferences', [
     field('preferences', 'Preferences', 'component', 'preferences1', 'SharedPreferences'),
@@ -219,7 +223,7 @@ export const androidExtraBlocks: BlockDefinition[] = [
   ], '{{preferences}}.edit().putBoolean({{key}}, {{value}}).apply();', undefined, [], [preferencesId]),
   makeBlock('android-preferences-get-boolean', 'android-storage', 'Read Boolean Preference', 'value', 'read boolean key %key from %preferences default %default', [
     field('preferences', 'Preferences', 'component', 'preferences1', 'SharedPreferences'),
-    value('key', 'Key', 'string', '"enabled"'),
+    value('key', 'Key', 'string', 'enabled'),
     value('default', 'Default', 'boolean', 'false')
   ], '{{preferences}}.getBoolean({{key}}, {{default}})', 'boolean', [], [preferencesId]),
   makeBlock('android-calendar-year', 'android-device', 'Get Current Year', 'value', 'get year from %calendar', [
@@ -241,7 +245,40 @@ export const androidExtraBlocks: BlockDefinition[] = [
   makeBlock('android-speech-speak', 'android-device', 'Speak Text', 'statement', 'speak %message using %speech', [
     value('message', 'Message', 'string', 'Hello'),
     field('speech', 'Text To Speech', 'component', 'textToSpeech1', 'TextToSpeech')
-  ], '{{speech}}.speak({{message}}, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "lobbydroid_speech");', undefined, [], [speechId])
+  ], '{{speech}}.speak({{message}}, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "lobbydroid_speech");', undefined, [], [speechId]),
+  makeBlock('android-clipboard-set-text', 'android-storage', 'Copy Text To Clipboard', 'statement', 'copy %text to %clipboard', [
+    value('text', 'Text', 'string', ''),
+    field('clipboard', 'Clipboard', 'component', 'clipboard1', 'ClipboardManager')
+  ], '{{clipboard}}.setPrimaryClip(android.content.ClipData.newPlainText("LobbyDroid", {{text}}));', undefined, [], [clipboardId]),
+  makeBlock('android-clipboard-get-text', 'android-storage', 'Read Clipboard Text', 'value', 'get text from %clipboard', [
+    field('clipboard', 'Clipboard', 'component', 'clipboard1', 'ClipboardManager')
+  ], '({{clipboard}}.hasPrimaryClip() && {{clipboard}}.getPrimaryClip().getItemCount() > 0 ? {{clipboard}}.getPrimaryClip().getItemAt(0).coerceToText(this).toString() : "")', 'string', [], [clipboardId]),
+  makeBlock('android-handler-post-delayed', 'android-device', 'Run After Delay', 'statement', 'after %delay milliseconds run %body', [
+    value('delay', 'Delay (ms)', 'number', '1000'),
+    statementInput('body', 'Run')
+  ], '{{handler}}.postDelayed(new Runnable() {\\n    @Override public void run() {\\n{{body}}\\n    }\\n}, {{delay}});', undefined, [], [handlerId]),
+  makeBlock('android-handler-remove-all', 'android-device', 'Cancel Pending Delays', 'statement', 'cancel pending tasks on %handler', [
+    field('handler', 'Handler', 'component', 'handler1', 'Handler')
+  ], '{{handler}}.removeCallbacksAndMessages(null);', undefined, [], [handlerId]),
+  makeBlock('android-media-player-set-source', 'android-audio', 'Set Media Source', 'statement', 'set source of %player to %source', [
+    field('player', 'Media Player', 'component', 'mediaPlayer1', 'MediaPlayer'),
+    value('source', 'Path or URL', 'string', '')
+  ], 'try {\\n    {{player}}.setDataSource({{source}});\\n} catch (java.io.IOException error) {\\n    android.util.Log.e("LobbyDroid", "Could not set media source", error);\\n}', undefined, [], [mediaPlayerId]),
+  makeBlock('android-media-player-prepare', 'android-audio', 'Prepare Media Player', 'statement', 'prepare %player asynchronously', [
+    field('player', 'Media Player', 'component', 'mediaPlayer1', 'MediaPlayer')
+  ], '{{player}}.prepareAsync();', undefined, [], [mediaPlayerId]),
+  makeBlock('android-media-player-start', 'android-audio', 'Start Playback', 'statement', 'start %player', [
+    field('player', 'Media Player', 'component', 'mediaPlayer1', 'MediaPlayer')
+  ], '{{player}}.start();', undefined, [], [mediaPlayerId]),
+  makeBlock('android-media-player-pause', 'android-audio', 'Pause Playback', 'statement', 'pause %player', [
+    field('player', 'Media Player', 'component', 'mediaPlayer1', 'MediaPlayer')
+  ], '{{player}}.pause();', undefined, [], [mediaPlayerId]),
+  makeBlock('android-media-player-stop', 'android-audio', 'Stop Playback', 'statement', 'stop %player', [
+    field('player', 'Media Player', 'component', 'mediaPlayer1', 'MediaPlayer')
+  ], '{{player}}.stop();', undefined, [], [mediaPlayerId]),
+  makeBlock('android-media-player-is-playing', 'android-audio', 'Is Media Player Playing', 'value', 'is %player playing', [
+    field('player', 'Media Player', 'component', 'mediaPlayer1', 'MediaPlayer')
+  ], '{{player}}.isPlaying()', 'boolean', [], [mediaPlayerId])
 ]
 
 export const androidExtraComponents: ComponentDefinition[] = [
@@ -318,6 +355,39 @@ export const androidExtraComponents: ComponentDefinition[] = [
     cleanupTemplate: '{{instanceName}}.shutdown();',
     blockIds: ['android-speech-speak'],
     eventDefinitionIds: [], builtIn: true
+  },
+  {
+    id: clipboardId, name: 'ClipboardManager', componentId: 90007, icon: 'clipboard', variableTypeName: 'ClipboardManager',
+    typeName: 'ClipboardManager', buildClass: 'android.content.ClipboardManager', typeClass: 'android.content.ClipboardManager',
+    description: 'Read and write plain text in the Android clipboard.',
+    documentUrl: 'https://developer.android.com/reference/android/content/ClipboardManager',
+    additionalVariables: '', defineAdditionalVariables: '', imports: ['android.content.ClipboardManager'], dependencies: [],
+    variableDeclaration: 'private ClipboardManager {{instanceName}};',
+    initializationTemplate: '{{instanceName}} = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);',
+    cleanupTemplate: '',
+    blockIds: ['android-clipboard-set-text', 'android-clipboard-get-text'], eventDefinitionIds: [], builtIn: true
+  },
+  {
+    id: handlerId, name: 'Handler', componentId: 90008, icon: 'clock', variableTypeName: 'Handler',
+    typeName: 'Handler', buildClass: 'android.os.Handler', typeClass: 'android.os.Handler',
+    description: 'Schedule work on the main thread and cancel pending callbacks.',
+    documentUrl: 'https://developer.android.com/reference/android/os/Handler',
+    additionalVariables: '', defineAdditionalVariables: '', imports: ['android.os.Handler', 'android.os.Looper'], dependencies: [],
+    variableDeclaration: 'private Handler {{instanceName}};',
+    initializationTemplate: '{{instanceName}} = new Handler(Looper.getMainLooper());',
+    cleanupTemplate: '{{instanceName}}.removeCallbacksAndMessages(null);',
+    blockIds: ['android-handler-post-delayed', 'android-handler-remove-all'], eventDefinitionIds: [], builtIn: true
+  },
+  {
+    id: mediaPlayerId, name: 'MediaPlayer', componentId: 90009, icon: 'music', variableTypeName: 'MediaPlayer',
+    typeName: 'MediaPlayer', buildClass: 'android.media.MediaPlayer', typeClass: 'android.media.MediaPlayer',
+    description: 'Play audio from a local file or URL. Set the source and prepare before starting playback.',
+    documentUrl: 'https://developer.android.com/reference/android/media/MediaPlayer',
+    additionalVariables: '', defineAdditionalVariables: '', imports: ['android.media.MediaPlayer'], dependencies: [],
+    variableDeclaration: 'private MediaPlayer {{instanceName}};',
+    initializationTemplate: '{{instanceName}} = new MediaPlayer();',
+    cleanupTemplate: '{{instanceName}}.release();',
+    blockIds: ['android-media-player-set-source', 'android-media-player-prepare', 'android-media-player-start', 'android-media-player-pause', 'android-media-player-stop', 'android-media-player-is-playing'], eventDefinitionIds: [], builtIn: true
   }
 ]
 
