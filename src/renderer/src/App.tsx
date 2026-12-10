@@ -1449,21 +1449,59 @@ function App() {
       if (parsed?.format !== 'lobbydroid-project' || !source || typeof source.name !== 'string' || !Array.isArray(source.screens) || source.screens.length === 0) {
         throw new Error('This file is not a valid LobbyDroid project backup.')
       }
+      const screenIdMap = new Map<string, string>()
+      const importedScreens = source.screens.map((screen: any) => {
+        const id = makeId('screen')
+        if (typeof screen?.id === 'string') screenIdMap.set(screen.id, id)
+        return {
+          id,
+          name: typeof screen?.name === 'string' ? screen.name : 'MainActivity',
+          components: normalizeComponents(screen?.components),
+          events: normalizeEvents(screen?.events)
+        }
+      }).map((screen: ProjectScreen) => ({
+        ...screen,
+        events: screen.events.map((item) => ({
+          ...item,
+          nodes: item.nodes.map((node) => ({
+            ...node,
+            targetScreenId: screenIdMap.get(node.targetScreenId) ?? node.targetScreenId
+          }))
+        }))
+      }))
+      const sourceProgramming = source.programming && typeof source.programming === 'object' ? source.programming : undefined
+      const importedActivities: Record<string, any> = {}
+      if (sourceProgramming?.activities && typeof sourceProgramming.activities === 'object') {
+        for (const [sourceScreenId, activity] of Object.entries(sourceProgramming.activities)) {
+          const importedScreenId = screenIdMap.get(sourceScreenId)
+          if (!importedScreenId || !activity || typeof activity !== 'object') continue
+          const rawActivity = activity as any
+          importedActivities[importedScreenId] = {
+            ...rawActivity,
+            activityId: importedScreenId,
+            eventInstances: Array.isArray(rawActivity.eventInstances)
+              ? rawActivity.eventInstances.map((instance: any) => ({
+                  ...instance,
+                  ownerId: screenIdMap.get(instance?.ownerId) ?? instance?.ownerId
+                }))
+              : []
+          }
+        }
+      }
       const imported: LobbyProject = {
         id: makeId('project'),
         name: source.name,
         packageName: typeof source.packageName === 'string' ? source.packageName : 'com.example.importedapp',
         updatedAt: new Date().toISOString(),
-        screens: source.screens.map((screen: any) => ({
-          id: makeId('screen'),
-          name: typeof screen.name === 'string' ? screen.name : 'MainActivity',
-          components: normalizeComponents(screen.components),
-          events: normalizeEvents(screen.events)
-        })),
+        screens: importedScreens,
         variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {},
         customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
         customEvents: normalizeCustomEvents(source.customEvents),
-        customBlocks: normalizeCustomBlocks(source.customBlocks)
+        customBlocks: normalizeCustomBlocks(source.customBlocks),
+        programming: normalizeProgrammingModel(
+          sourceProgramming ? { ...sourceProgramming, activities: importedActivities } : undefined,
+          importedScreens.map((screen) => ({ id: screen.id, name: screen.name }))
+        )
       }
       const originalName = imported.name
       let uniqueName = originalName
