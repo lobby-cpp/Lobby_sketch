@@ -135,6 +135,11 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   const compiled = compileBlockWorkspace(selectedEventInstance?.rootBlockId ?? null, selectedEventBlocks, model.blockDefinitions)
   const eventCode = selectedEventDef ? compileEventTemplate(selectedEventDef, compiled.code, selectedEventInstance?.ownerId ?? 'this') : ''
   const componentRequirements = resolveComponentRequirements(activity.componentInstances, model.componentDefinitions)
+  const installedComponentIds = new Set(activity.componentInstances.map((instance) => instance.definitionId))
+  const installedBlockIds = new Set(activity.componentInstances.flatMap((instance) => model.componentDefinitions.find((definition) => definition.id === instance.definitionId)?.blockIds ?? []))
+  const availableBlockDefinitions = model.blockDefinitions.filter((definition) =>
+    installedBlockIds.has(definition.id) || (definition.requiredComponentIds ?? []).every((componentId) => installedComponentIds.has(componentId))
+  )
 
   const commit = (next: ProgrammingProjectModel) => onChange(next)
   const updateActivity = (updater: (current: ActivityProgrammingState) => ActivityProgrammingState) => {
@@ -521,7 +526,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             const childId = instance.inputs[input.id] ?? null
             const child = childId ? activity.blocks[childId] : null
             const childDef = child ? model.blockDefinitions.find((item) => item.id === child.definitionId) : undefined
-            const candidates = model.blockDefinitions.filter((item) => input.kind === 'statement'
+            const candidates = availableBlockDefinitions.filter((item) => input.kind === 'statement'
               ? item.kind === 'statement'
               : item.kind === 'value' && (input.dataType === 'any' || item.outputType === input.dataType || item.outputType === 'any'))
             if (input.kind === 'field') {
@@ -592,12 +597,14 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             <label className="ps-field"><span>Output type</span><select value={blockDraft.outputType ?? 'void'} onChange={(event) => setBlockDraft({ ...blockDraft, outputType: event.target.value === 'void' ? undefined : event.target.value as BlockValueType })}>{valueTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
             <label className="ps-field"><span>Color</span><input type="color" value={blockDraft.color} onChange={(event) => setBlockDraft({ ...blockDraft, color: event.target.value })} /></label>
             {fieldLabel('Description', blockDraft.description, (value) => setBlockDraft({ ...blockDraft, description: value }))}
+            {fieldLabel('Type name', blockDraft.typeName ?? '', (value) => setBlockDraft({ ...blockDraft, typeName: value }))}
             {fieldLabel('Spec', blockDraft.spec, (value) => setBlockDraft({ ...blockDraft, spec: value }))}
             <div className="ps-spec-preview"><span>BLOCK PREVIEW</span><div style={{ background: blockDraft.color }}>{parseBlockSpec(blockDraft.spec).map((token, index) => token.kind === 'text' ? <span key={index}>{token.text}</span> : <i key={index}>{token.placeholder}</i>)}</div><button onClick={addInputFromSpec}>Rebuild inputs from spec placeholders</button></div>
             <div className="ps-full"><div className="ps-subheading">PARAMETERS / INPUT SOCKETS</div>{blockDraft.inputs.map((item, index) => <div className="ps-input-editor" key={item.id}><input aria-label="Input name" value={item.label} onChange={(event) => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.map((input, i) => i === index ? { ...input, label: event.target.value, name: event.target.value } : input) })} /><select aria-label="Input kind" value={item.kind} onChange={(event) => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.map((input, i) => i === index ? { ...input, kind: event.target.value as BlockInputDefinition['kind'] } : input) })}><option value="field">Field</option><option value="value">Value socket</option><option value="statement">Statement stack</option></select><select aria-label="Input data type" value={item.dataType} onChange={(event) => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.map((input, i) => i === index ? { ...input, dataType: event.target.value as BlockValueType } : input) })}>{valueTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select><button onClick={() => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.filter((_, i) => i !== index) })} title="Remove input"><Trash2 size={13} /></button></div>)}<button className="ps-text-button" onClick={() => setBlockDraft({ ...blockDraft, inputs: [...blockDraft.inputs, { id: 'input-' + Date.now().toString(36), name: 'input', label: 'Input', kind: 'field', dataType: 'string', defaultValue: '', required: false }] })}><Plus size={13} /> Add parameter</button></div>
             {fieldLabel('Embedded code template (use {{inputId}} placeholders)', blockDraft.codeTemplate, (value) => setBlockDraft({ ...blockDraft, codeTemplate: value }), true)}
             {fieldLabel('Java imports (one per line)', blockDraft.imports.join('\n'), (value) => setBlockDraft({ ...blockDraft, imports: splitLines(value) }), true)}
             {fieldLabel('Dependencies (one per line)', blockDraft.dependencies.join('\n'), (value) => setBlockDraft({ ...blockDraft, dependencies: splitLines(value) }), true)}
+            <div className="ps-full"><div className="ps-subheading">REQUIRED COMPONENTS</div><div className="ps-check-grid">{model.componentDefinitions.map((component) => <label key={component.id}><input type="checkbox" checked={(blockDraft.requiredComponentIds ?? []).includes(component.id)} onChange={(event) => setBlockDraft({ ...blockDraft, requiredComponentIds: event.target.checked ? [...(blockDraft.requiredComponentIds ?? []), component.id] : (blockDraft.requiredComponentIds ?? []).filter((id) => id !== component.id) })}/><span>{component.name}</span></label>)}</div></div>
           </div>
         </div>
       </div>}
@@ -628,6 +635,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             {fieldLabel('Cleanup template', componentDraft.cleanupTemplate, (value) => setComponentDraft({ ...componentDraft, cleanupTemplate: value }), true)}
             {fieldLabel('Imports (one per line)', componentDraft.imports.join('\n'), (value) => setComponentDraft({ ...componentDraft, imports: splitLines(value) }), true)}
             {fieldLabel('Dependencies (one per line)', componentDraft.dependencies.join('\n'), (value) => setComponentDraft({ ...componentDraft, dependencies: splitLines(value) }), true)}
+            <div className="ps-full"><div className="ps-subheading">BLOCKS PROVIDED BY THIS COMPONENT</div><div className="ps-check-grid">{model.blockDefinitions.map((definition) => <label key={definition.id}><input type="checkbox" checked={componentDraft.blockIds.includes(definition.id)} onChange={(event) => setComponentDraft({ ...componentDraft, blockIds: event.target.checked ? [...componentDraft.blockIds, definition.id] : componentDraft.blockIds.filter((id) => id !== definition.id) })}/><span>{definition.name}</span></label>)}</div></div>
+            <div className="ps-full"><div className="ps-subheading">EVENTS PROVIDED BY THIS COMPONENT</div><div className="ps-check-grid">{model.eventDefinitions.map((definition) => <label key={definition.id}><input type="checkbox" checked={componentDraft.eventDefinitionIds.includes(definition.id)} onChange={(event) => setComponentDraft({ ...componentDraft, eventDefinitionIds: event.target.checked ? [...componentDraft.eventDefinitionIds, definition.id] : componentDraft.eventDefinitionIds.filter((id) => id !== definition.id) })}/><span>{definition.name}</span></label>)}</div></div>
           </div>
           <div className="ps-code-summary"><b>Resolved requirements for this activity</b><small>{componentRequirements.imports.length} imports · {componentRequirements.dependencies.length} dependencies · {componentRequirements.declarations.length} declarations</small></div>
         </div>
@@ -649,6 +658,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             {fieldLabel('Owner type', eventDraft.ownerType, (value) => setEventDraft({ ...eventDraft, ownerType: value }))}
             {fieldLabel('Description', eventDraft.description, (value) => setEventDraft({ ...eventDraft, description: value }))}
             {fieldLabel('Event spec', eventDraft.spec, (value) => setEventDraft({ ...eventDraft, spec: value }))}
+            {fieldLabel('Event icon', eventDraft.icon, (value) => setEventDraft({ ...eventDraft, icon: value }))}
+            {fieldLabel('Parameters (name:type, comma-separated)', eventDraft.parameters.map((parameter) => parameter.name + ':' + parameter.dataType).join(', '), (value) => setEventDraft({ ...eventDraft, parameters: value.split(',').map((raw, index) => { const [name, rawType] = raw.trim().split(':'); const dataType = valueTypes.includes((rawType ?? 'any').trim() as BlockValueType) ? (rawType ?? 'any').trim() as BlockValueType : 'any'; return name ? { id: 'parameter-' + index, name: name.trim(), dataType } : null }).filter((item): item is NonNullable<typeof item> => item !== null) }))}
             {fieldLabel('Event code template (%s is replaced by generated block code)', eventDraft.codeTemplate, (value) => setEventDraft({ ...eventDraft, codeTemplate: value }), true)}
             {fieldLabel('Imports (one per line)', eventDraft.imports.join('\n'), (value) => setEventDraft({ ...eventDraft, imports: splitLines(value) }), true)}
           </div>
@@ -672,7 +683,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
           {selectedProcedure && <div className="ps-code-summary"><b>Selected collection block: {selectedProcedure.name}</b><small>{selectedProcedure.description || 'No description'} · {selectedProcedure.parameters.map((item) => item.name + ': ' + item.dataType).join(', ') || 'No parameters'}</small><small>Its call block is in the “My Blocks” palette and is available in every activity workspace.</small></div>}
           {selectedProcedure && <div className="ps-procedure-body">
             <div className="ps-detail-heading"><div><h3>Procedure body</h3><p>These statements are compiled into the reusable Java method.</p></div></div>
-            <div className="ps-procedure-add"><select value={procedureBlockToAdd} onChange={(event) => setProcedureBlockToAdd(event.target.value)}><option value="">Choose statement…</option>{model.blockDefinitions.filter((item) => item.kind === 'statement').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={() => { if (procedureBlockToAdd) addProcedureStatement(selectedProcedure.id, procedureBlockToAdd) }} disabled={!procedureBlockToAdd}><Plus size={13}/> Add statement</button></div>
+            <div className="ps-procedure-add"><select value={procedureBlockToAdd} onChange={(event) => setProcedureBlockToAdd(event.target.value)}><option value="">Choose statement…</option>{availableBlockDefinitions.filter((item) => item.kind === 'statement').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={() => { if (procedureBlockToAdd) addProcedureStatement(selectedProcedure.id, procedureBlockToAdd) }} disabled={!procedureBlockToAdd}><Plus size={13}/> Add statement</button></div>
             <div className="ps-workspace-canvas">{selectedProcedure.rootBlockId ? renderProcedureStack(selectedProcedure, selectedProcedure.rootBlockId) : <div className="ps-empty">This custom block has no body yet. Add statement blocks above.</div>}</div>
           </div>}
           <div className="ps-subheading">PROJECT COLLECTIONS</div>{model.collections.length === 0 ? <div className="ps-empty">No custom blocks have been saved yet.</div> : model.collections.map((item) => <div className="ps-procedure-row" key={item.id}><div><b>{item.name}</b><small>{item.parameters.length} input(s) · {item.returnType} return</small></div><button onClick={() => { const def = model.blockDefinitions.find((block) => block.id === 'call-' + item.id); if (def) { selectBlock(def); setSection('blocks') } }}><ChevronRight size={14} /> Edit call block</button></div>)}
