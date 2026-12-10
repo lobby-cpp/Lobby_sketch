@@ -1,4 +1,4 @@
-import { compileBlockWorkspace, compileEventTemplate, resolveComponentRequirements, type BlockValueType, type ProgrammingProjectModel } from '../logic/programmingModel'
+import { applyCodeTemplate, compileBlockWorkspace, compileEventTemplate, resolveComponentRequirements, type BlockValueType, type ProgrammingProjectModel } from '../logic/programmingModel'
 export interface AndroidScreenComponent {
   id: string
   kind: string
@@ -313,7 +313,56 @@ const activitySource = (
     return /^[A-Za-z_$]/.test(result) ? result : fallback + result
   }
   const programEventInstances = programState?.eventInstances ?? []
+  type ProgramEvent = typeof programEventInstances[number]
+  type ProgramEventDefinition = ProgrammingProjectModel['eventDefinitions'][number]
+  type ProgramListener = ProgrammingProjectModel['listenerTemplates'][number]
+  const consumedListenerEvents = new Set<string>()
+  const listenerGroups = new Map<string, {
+    listener: ProgramListener
+    owner: string
+    binding: boolean
+    entries: Array<{ instance: ProgramEvent; definition: ProgramEventDefinition }>
+  }>()
   for (const instance of programEventInstances) {
+    const definition = programming?.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)
+    if (!definition) continue
+    const group = programming?.eventGroups.find((item) => item.id === definition.groupId)
+    const listener = group?.listenerTemplateId
+      ? programming?.listenerTemplates.find((item) => item.id === group.listenerTemplateId && item.enabled)
+      : undefined
+    if (!group || !listener) continue
+    let owner = 'this'
+    if (group.ownerKind === 'widget') {
+      const viewId = componentIds.get(instance.ownerId)
+      if (!viewId) continue
+      owner = 'findViewById(R.id.' + viewId + ')'
+    } else if (group.ownerKind === 'component' || group.ownerKind === 'custom') {
+      const componentInstance = programState?.componentInstances.find((item) => item.id === instance.ownerId)
+      if (!componentInstance) continue
+      owner = componentInstance.instanceName
+    }
+    const key = group.id + '::' + instance.ownerId
+    const binding = /###\s*\.\s*setOn[A-Za-z]*|\.\s*setOn[A-Za-z]*Listener/.test(listener.codeTemplate)
+    const existing = listenerGroups.get(key) ?? { listener, owner, binding, entries: [] }
+    existing.entries.push({ instance, definition })
+    listenerGroups.set(key, existing)
+    consumedListenerEvents.add(instance.id)
+  }
+  for (const grouped of listenerGroups.values()) {
+    const callbackBlocks: string[] = []
+    for (const entry of grouped.entries) {
+      const compiled = compileBlockWorkspace(entry.instance.rootBlockId, programState?.blocks ?? {}, programming?.blockDefinitions ?? [])
+      compiled.imports.forEach((item) => programImports.add(item))
+      entry.definition.imports.forEach((item) => programImports.add(item))
+      callbackBlocks.push(compileEventTemplate(entry.definition, compiled.code, grouped.owner))
+    }
+    grouped.listener.imports.forEach((item) => programImports.add(item))
+    const wrapped = applyCodeTemplate(grouped.listener.codeTemplate, {}, [callbackBlocks.join('\n')]).replaceAll('###', grouped.owner)
+    if (grouped.binding) componentBindings.push(...wrapped.split('\n').map((line) => '        ' + line))
+    else programMethods.push(wrapped.split('\n').map((line) => '    ' + line).join('\n'))
+  }
+  for (const instance of programEventInstances) {
+    if (consumedListenerEvents.has(instance.id)) continue
     const definition = programming?.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)
     if (!definition) continue
     const group = programming?.eventGroups.find((item) => item.id === definition.groupId)
@@ -322,16 +371,39 @@ const activitySource = (
     definition.imports.forEach((item) => programImports.add(item))
     if (group?.ownerKind === 'activity') {
       const generatedTemplate = compileEventTemplate(definition, compiled.code)
-      const openBrace = generatedTemplate.indexOf('{')
-      const closeBrace = generatedTemplate.lastIndexOf('}')
-      const body = openBrace >= 0 && closeBrace > openBrace
-        ? generatedTemplate.slice(openBrace + 1, closeBrace).trim()
-        : generatedTemplate
-      const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
-      programMethods.push('    private void ' + methodName + '() {\n' + (body ? body.split('\n').map((line) => '        ' + line).join('\n') : '') + '\n    }')
-      const trigger = definition.name.trim()
-      if (['onCreate', 'onStart', 'onRestart', 'onResume', 'onPause', 'onStop', 'onDestroy', 'onBackPressed'].includes(trigger)) {
-        lifecycleCalls.set(trigger, [...(lifecycleCalls.get(trigger) ?? []), methodName])
+      const trigger = definition.name.trim().toLowerCase()
+      const lifecycleTrigger = ['oncreate', 'onstart', 'onrestart', 'onresume', 'onpause', 'onstop', 'ondestroy', 'onbackpressed'].includes(trigger)
+      const looksLikeMethod = /(?:@Override|\b(?:private|public|protected)\s+(?:static\s+)?[\w$.<>\[\]]+\s+[A-Za-z_$][\w$]*\s*\()/m.test(generatedTemplate)
+      if (trigger === 'oncreate') {
+        const openBrace = generatedTemplate.indexOf('{')
+        const closeBrace = generatedTemplate.lastIndexOf('}')
+        const body = (openBrace >= 0 && closeBrace > openBrace
+          ? generatedTemplate.slice(openBrace + 1, closeBrace)
+          : generatedTemplate).split('\n').filter((line) => !/^\s*super\.[A-Za-z_$][\w$]*\s*\([^;]*\);?\s*$/.test(line)).join('\n').trim()
+        if (body) componentBindings.push(...body.split('\n').map((line) => '        ' + line))
+      } else if (looksLikeMethod && !lifecycleTrigger) {
+        programMethods.push(generatedTemplate.split('\n').map((line) => '    ' + line).join('\n'))
+      } else {
+        const openBrace = generatedTemplate.indexOf('{')
+        const closeBrace = generatedTemplate.lastIndexOf('}')
+        const body = (openBrace >= 0 && closeBrace > openBrace
+          ? generatedTemplate.slice(openBrace + 1, closeBrace)
+          : generatedTemplate).split('\n').filter((line) => !/^\s*super\.[A-Za-z_$][\w$]*\s*\([^;]*\);?\s*$/.test(line)).join('\n').trim()
+        const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
+        programMethods.push('    private void ' + methodName + '() {\n' + (body ? body.split('\n').map((line) => '        ' + line).join('\n') : '') + '\n    }')
+        if (lifecycleTrigger) {
+          const lifecycleNames: Record<string, string> = {
+            onstart: 'onStart',
+            onrestart: 'onRestart',
+            onresume: 'onResume',
+            onpause: 'onPause',
+            onstop: 'onStop',
+            ondestroy: 'onDestroy',
+            onbackpressed: 'onBackPressed'
+          }
+          const lifecycleName = lifecycleNames[trigger] ?? definition.name
+          lifecycleCalls.set(lifecycleName, [...(lifecycleCalls.get(lifecycleName) ?? []), methodName])
+        }
       }
     } else if (group?.ownerKind === 'widget') {
       const widget = components.find((item) => item.id === instance.ownerId)
@@ -344,7 +416,9 @@ const activitySource = (
       const componentInstance = programState?.componentInstances.find((item) => item.id === instance.ownerId)
       if (!componentInstance) continue
       const generated = compileEventTemplate(definition, compiled.code, componentInstance.instanceName)
-      componentBindings.push(...generated.split('\n').map((line) => '        ' + line))
+      const looksLikeMethod = /(?:@Override|\b(?:private|public|protected)\s+(?:static\s+)?[\w$.<>\[\]]+\s+[A-Za-z_$][\w$]*\s*\()/m.test(generated)
+      if (looksLikeMethod) programMethods.push(generated.split('\n').map((line) => '    ' + line).join('\n'))
+      else componentBindings.push(...generated.split('\n').map((line) => '        ' + line))
     }
   }
   for (const procedure of programming?.collections ?? []) {
@@ -355,7 +429,7 @@ const activitySource = (
     const returnType = javaTypeFor(procedure.returnType)
     const bodyLines = compiled.code ? compiled.code.split('\n').map((line) => '        ' + line).join('\n') : ''
     let fallbackReturn = ''
-    if (procedure.returnType !== 'void' && !/\\breturn\\s+[^;]+;/.test(compiled.code)) {
+    if (procedure.returnType !== 'void' && !/\breturn\s+[^;]+;/.test(compiled.code)) {
       fallbackReturn = procedure.returnType === 'boolean' ? '        return false;'
         : procedure.returnType === 'number' ? '        return 0;'
         : procedure.returnType === 'string' ? '        return "";'

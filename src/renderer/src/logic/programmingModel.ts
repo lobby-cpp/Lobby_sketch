@@ -21,6 +21,7 @@ export interface BlockInputDefinition {
   defaultValue?: string
   required?: boolean
   inputOnly?: boolean
+  typeName?: string
   options?: string[]
 }
 
@@ -36,6 +37,8 @@ export interface BlockDefinition {
   inputs: BlockInputDefinition[]
   outputType?: BlockValueType
   typeName?: string
+  sourceType?: string
+  secondarySpec?: string
   requiredComponentIds?: string[]
   previousStatement: boolean
   nextStatement: boolean
@@ -51,6 +54,7 @@ export interface BlockSpecToken {
   placeholder?: string
   dataType?: BlockValueType
   typeName?: string
+  inputOnly?: boolean
 }
 
 export interface ComponentDefinition {
@@ -96,6 +100,7 @@ export interface EventGroupDefinition {
   description: string
   ownerKind: EventOwnerKind
   ownerType: string
+  listenerTemplateId?: string
   eventDefinitionIds: string[]
   builtIn?: boolean
 }
@@ -158,6 +163,15 @@ export interface ActivityProgrammingState {
   blocks: Record<string, BlockInstance>
 }
 
+export interface ListenerTemplateDefinition {
+  id: string
+  name: string
+  enabled: boolean
+  codeTemplate: string
+  imports: string[]
+  builtIn?: boolean
+}
+
 export interface ProgrammingProjectModel {
   schemaVersion: 2
   palettes: PaletteDefinition[]
@@ -165,6 +179,7 @@ export interface ProgrammingProjectModel {
   componentDefinitions: ComponentDefinition[]
   eventGroups: EventGroupDefinition[]
   eventDefinitions: EventDefinition[]
+  listenerTemplates: ListenerTemplateDefinition[]
   activities: Record<string, ActivityProgrammingState>
   collections: CustomProcedureDefinition[]
 }
@@ -307,6 +322,7 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     componentDefinitions: [],
     eventGroups,
     eventDefinitions,
+    listenerTemplates: [],
     activities,
     collections: []
   }
@@ -314,7 +330,7 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
 
 export const parseBlockSpec = (spec: string): BlockSpecToken[] => {
   const tokens: BlockSpecToken[] = []
-  const matcher = /%(s|d|b|m(?:\.([A-Za-z0-9_$]+))?)/g
+  const matcher = /%(s|d|b|m(?:\.([A-Za-z0-9_$<>.,]+))?)(\.inputOnly)?/g
   let cursor = 0
   let match: RegExpExecArray | null
   while ((match = matcher.exec(spec)) !== null) {
@@ -325,7 +341,8 @@ export const parseBlockSpec = (spec: string): BlockSpecToken[] => {
       text: match[0],
       placeholder: match[0],
       dataType: code === 's' ? 'string' : code === 'd' ? 'number' : code === 'b' ? 'boolean' : 'component',
-      typeName: match[2]
+      typeName: match[2],
+      inputOnly: Boolean(match[3])
     })
     cursor = match.index + match[0].length
   }
@@ -382,6 +399,7 @@ export const normalizeProgrammingModel = (
   const blockDefinitions = byId(raw.blockDefinitions, defaults.blockDefinitions)
     .filter((item) => paletteIds.has(item.paletteId))
     .map((item) => ({ ...item, inputs: Array.isArray(item.inputs) ? item.inputs : [], imports: normalizeStringArray(item.imports), dependencies: normalizeStringArray(item.dependencies), requiredComponentIds: normalizeStringArray(item.requiredComponentIds) }))
+  const listenerTemplates = byId(raw.listenerTemplates, defaults.listenerTemplates).map((item) => ({ ...item, imports: normalizeStringArray(item.imports) }))
   const collections = Array.isArray(raw.collections) ? raw.collections.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').map((item: any) => ({
     ...item,
     parameters: Array.isArray(item.parameters) ? item.parameters : [],
@@ -395,6 +413,7 @@ export const normalizeProgrammingModel = (
     componentDefinitions,
     eventGroups,
     eventDefinitions,
+    listenerTemplates,
     activities: normalizedActivities,
     collections
   }
@@ -537,7 +556,7 @@ export const applyCodeTemplate = (
   let result = template
   for (const [key, value] of Object.entries(values)) result = result.replaceAll('{{' + key + '}}', value)
   // Sketchware-compatible positional placeholders: %1$s, %2$s, ...
-  result = result.replace(/%(\\d+)\\$s/g, (placeholder, indexText: string) => {
+  result = result.replace(/%(\d+)\$s/g, (placeholder, indexText: string) => {
     const index = Number(indexText) - 1
     return Number.isInteger(index) && index >= 0 && index < positionalValues.length
       ? positionalValues[index]
@@ -556,6 +575,7 @@ const applyTemplate = applyCodeTemplate
 export const compileEventTemplate = (definition: EventDefinition, body: string, owner = 'this'): string => {
   let template = definition.codeTemplate
   if (template.includes('{{owner}}')) template = template.replaceAll('{{owner}}', owner)
+  template = template.replaceAll('###', owner)
   if (template.includes('{{body}}')) return template.replaceAll('{{body}}', body)
   return template.replace(/%S|%s/, body)
 }
@@ -583,17 +603,17 @@ export const resolveComponentRequirements = (
     if (!definition) continue
     definition.imports.forEach((item) => imports.add(item))
     definition.dependencies.forEach((item) => dependencies.add(item))
-    for (const javaType of [definition.variableTypeName, definition.typeClass]) {
-      const rawType = javaType.split('<')[0].trim()
-      if (rawType.includes('.') && !rawType.startsWith('java.lang.')) imports.add(rawType)
+    const rawVariableType = definition.variableTypeName.split('<')[0].trim()
+    if (/^[a-z][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)+$/.test(rawVariableType) && !rawVariableType.startsWith('java.lang.')) {
+      imports.add(rawVariableType)
     }
     const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass, ...instance.configuration }
     const positional = [values.instanceName, values.variableTypeName, values.typeName, values.buildClass, ...Object.values(instance.configuration)]
-    if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values, positional))
-    if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values, positional))
-    if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values, positional))
-    if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values, positional))
-    if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values, positional))
+    if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values, positional).replaceAll('###', values.instanceName))
+    if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values, positional).replaceAll('###', values.instanceName))
+    if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values, positional).replaceAll('###', values.instanceName))
+    if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values, positional).replaceAll('###', values.instanceName))
+    if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values, positional).replaceAll('###', values.instanceName))
   }
   return { imports: [...imports].sort(), dependencies: [...dependencies].sort(), declarations, initialization, cleanup }
 }
