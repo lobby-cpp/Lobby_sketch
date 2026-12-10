@@ -1061,7 +1061,7 @@ zipStorePath=wrapper/dists
     'dependencies {',
     ...[...generatedDependencies].sort().map((dependency) => '    implementation("' + dependency.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"') + '")'),
     '}'
-  ].join('\\n')
+  ].join('\n')
 
   add('app/build.gradle.kts', `plugins {
     id("com.android.application")
