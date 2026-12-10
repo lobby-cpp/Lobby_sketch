@@ -678,6 +678,15 @@ const activitySource = (
         '        });',
         ''
       )
+    } else if (trigger === 'onDatePickerChanged' && component.kind === 'datePicker') {
+      const local = 'datePicker_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        DatePicker ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.init(' + local + '.getYear(), ' + local + '.getMonth(), ' + local + '.getDayOfMonth(), new DatePicker.OnDateChangedListener() {',
+        '            @Override public void onDateChanged(DatePicker view, int year, int monthOfYear, int dayOfMonth) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
     } else if (trigger === 'onTimeChanged' && component.kind === 'timePicker') {
       const local = 'time_' + viewId + '_' + safeResourceName(event.id)
       componentBindings.push(
