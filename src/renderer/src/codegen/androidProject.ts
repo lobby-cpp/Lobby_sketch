@@ -710,5 +710,8 @@ export const createAndroidProjectZip = (files: GeneratedAndroidFile[]): Blob => 
   write32(endView, 16, localOffset)
   write16(endView, 20, 0)
 
-  return new Blob([concatBytes([...localParts, centralDirectory, end])], { type: 'application/zip' })
+  const zipBytes = concatBytes([...localParts, centralDirectory, end])
+  const zipBuffer = new ArrayBuffer(zipBytes.byteLength)
+  new Uint8Array(zipBuffer).set(zipBytes)
+  return new Blob([zipBuffer], { type: 'application/zip' })
 }
