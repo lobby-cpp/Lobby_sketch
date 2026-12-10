@@ -805,7 +805,7 @@ function App() {
                 <aside className="graph-sidebar">
                   <div className="graph-panel-heading"><span>EVENTS</span><small>{activeScreen?.events?.length ?? 0}</small></div>
                   {logicButtons.length === 0 ? <div className="graph-empty">Add a Button in Designer to create a click event.</div> : <>
-                    <label className="graph-field"><span>EVENT SOURCE</span><select value={logicButtons.some((item) => item.id === logicComponentId) ? logicComponentId : ''} onChange={(event) => { setLogicComponentId(event.target.value); setSelectedLogicNodeId('') }}>
+                    <label className="graph-field"><span>EVENT SOURCE</span><select value={logicButtons.some((item) => item.id === logicComponentId) ? logicComponentId : ''} onChange={(event) => { setLogicComponentId(event.target.value); setSelectedLogicNodeId(''); setConnectionPort('next') }}>
                       <option value="">Choose a button</option>{logicButtons.map((button) => <option key={button.id} value={button.id}>{button.text || 'Button'}</option>)}
                     </select></label>
                     <button className="graph-create-event" onClick={addLogicEvent}><Plus size={14} /> {activeScreen?.events?.some((event) => event.componentId === logicComponentId) ? 'Open selected event' : 'Create button event'}</button>
