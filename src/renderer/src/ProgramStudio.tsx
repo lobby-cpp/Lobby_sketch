@@ -338,7 +338,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     const group = model.eventGroups.find((item) => item.id === definition.groupId)
     let ownerId = activityId
     if (group?.ownerKind === 'widget') {
-      ownerId = screenComponents.some((item) => item.id === eventOwnerToAdd) ? eventOwnerToAdd : ''
+      const allowedKinds = definition.supportedComponentKinds ?? []
+      ownerId = screenComponents.some((item) => item.id === eventOwnerToAdd && (!allowedKinds.length || allowedKinds.includes(item.kind))) ? eventOwnerToAdd : ''
     } else if (group?.ownerKind === 'component' || group?.ownerKind === 'custom') {
       ownerId = activity.componentInstances.some((item) => item.id === eventOwnerToAdd) ? eventOwnerToAdd : ''
     }
@@ -839,7 +840,12 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     ? (() => {
       const group = model.eventGroups.find((item) => item.id === selectedEventDefinition.groupId)
       if (group?.ownerKind === 'activity') return [{ id: activityId, name: activityName }]
-      if (group?.ownerKind === 'widget') return screenComponents.map((item) => ({ id: item.id, name: item.androidId || item.text || item.kind }))
+      if (group?.ownerKind === 'widget') {
+        const allowedKinds = selectedEventDefinition.supportedComponentKinds ?? []
+        return screenComponents
+          .filter((item) => !allowedKinds.length || allowedKinds.includes(item.kind))
+          .map((item) => ({ id: item.id, name: item.androidId || item.text || item.kind }))
+      }
       return activity.componentInstances.map((item) => ({ id: item.id, name: item.instanceName }))
     })()
     : []
