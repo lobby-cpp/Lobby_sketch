@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
   Command, Copy, Folder, FolderOpen, Grid2X2, Image as ImageIcon,
@@ -20,6 +20,7 @@ interface ScreenComponent {
   background: string
   align: 'left' | 'center' | 'right'
   width: string
+  parentId: string | null
 }
 
 const componentGroups: { title: string; items: { kind: ComponentKind; label: string }[] }[] = [
@@ -28,8 +29,8 @@ const componentGroups: { title: string; items: { kind: ComponentKind; label: str
 ]
 
 const initialScreenComponents: ScreenComponent[] = [
-  { id: 'welcome-title', kind: 'text', text: 'Hello, world!', hint: '', fontSize: 20, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-  { id: 'welcome-subtitle', kind: 'text', text: 'Your app starts here.', hint: '', fontSize: 11, textColor: '#858091', background: 'transparent', align: 'left', width: '100%' },
+  { id: 'welcome-title', kind: 'text', text: 'Hello, world!', hint: '', fontSize: 20, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%', parentId: null },
+  { id: 'welcome-subtitle', kind: 'text', text: 'Your app starts here.', hint: '', fontSize: 11, textColor: '#858091', background: 'transparent', align: 'left', width: '100%', parentId: null },
   { id: 'welcome-button', kind: 'button', text: 'Get started', hint: '', fontSize: 10, textColor: '#ffffff', background: '#795bd3', align: 'center', width: '100%' }
 ]
 
@@ -45,7 +46,7 @@ const makeComponent = (kind: ComponentKind): ScreenComponent => {
     switch: { text: 'Enable notifications', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
     spacer: { text: 'Spacer', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'center', width: '100%' }
   }
-  return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind] }
+  return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind], parentId: null }
 }
 
 const recentProjects = [
@@ -62,7 +63,9 @@ function App() {
   const [components, setComponents] = useState<ScreenComponent[]>(() => {
     try {
       const saved = localStorage.getItem('lobbydroid-screen-components')
-      return saved ? JSON.parse(saved) as ScreenComponent[] : initialScreenComponents
+      return saved
+        ? (JSON.parse(saved) as ScreenComponent[]).map((item) => ({ ...item, parentId: item.parentId ?? null }))
+        : initialScreenComponents
     } catch {
       return initialScreenComponents
     }
@@ -75,8 +78,30 @@ function App() {
     try { localStorage.setItem('lobbydroid-screen-components', JSON.stringify(components)) } catch { /* storage may be unavailable */ }
   }, [components])
 
-  const addComponent = (kind: ComponentKind) => {
-    const next = makeComponent(kind)
+  const getDescendantIds = (componentId: string) => {
+    const descendants: string[] = []
+    const pending = [componentId]
+    while (pending.length > 0) {
+      const currentId = pending.pop()!
+      const children = components.filter((item) => item.parentId === currentId)
+      for (const child of children) {
+        descendants.push(child.id)
+        pending.push(child.id)
+      }
+    }
+    return descendants
+  }
+
+  const allowedParentComponents = selectedComponent
+    ? components.filter((item) =>
+        ['container', 'row', 'column'].includes(item.kind) &&
+        item.id !== selectedComponent.id &&
+        !getDescendantIds(selectedComponent.id).includes(item.id)
+      )
+    : []
+
+  const addComponent = (kind: ComponentKind, parentId: string | null = null) => {
+    const next = { ...makeComponent(kind), parentId }
     setComponents((items) => [...items, next])
     setSelectedComponentId(next.id)
   }
@@ -88,26 +113,70 @@ function App() {
 
   const deleteSelectedComponent = () => {
     if (!selectedComponentId) return
-    setComponents((items) => items.filter((item) => item.id !== selectedComponentId))
+    const idsToDelete = [selectedComponentId, ...getDescendantIds(selectedComponentId)]
+    setComponents((items) => items.filter((item) => !idsToDelete.includes(item.id)))
     setSelectedComponentId(null)
   }
 
   const moveSelectedComponent = (direction: -1 | 1) => {
-    if (!selectedComponentId) return
+    if (!selectedComponent) return
     setComponents((items) => {
-      const index = items.findIndex((item) => item.id === selectedComponentId)
-      const target = index + direction
-      if (index < 0 || target < 0 || target >= items.length) return items
+      const siblings = items.filter((item) => item.parentId === selectedComponent.parentId)
+      const siblingIndex = siblings.findIndex((item) => item.id === selectedComponent.id)
+      const targetSibling = siblings[siblingIndex + direction]
+      if (siblingIndex < 0 || !targetSibling) return items
+      const from = items.findIndex((item) => item.id === selectedComponent.id)
+      const to = items.findIndex((item) => item.id === targetSibling.id)
       const next = [...items]
-      ;[next[index], next[target]] = [next[target], next[index]]
+      ;[next[from], next[to]] = [next[to], next[from]]
       return next
     })
   }
 
-  const handleCanvasDrop = (event: DragEvent<HTMLDivElement>) => {
+  const handleCanvasDrop = (event: DragEvent<HTMLDivElement>, parentId: string | null = null) => {
     event.preventDefault()
+    event.stopPropagation()
     const kind = event.dataTransfer.getData('application/lobby-component') as ComponentKind
-    if (componentGroups.some((group) => group.items.some((item) => item.kind === kind))) addComponent(kind)
+    if (componentGroups.some((group) => group.items.some((item) => item.kind === kind))) addComponent(kind, parentId)
+  }
+
+  const renderOutline = (component: ScreenComponent, depth = 0): ReactNode => {
+    const children = components.filter((item) => item.parentId === component.id)
+    const label = component.text || component.hint || component.kind
+    return (
+      <div key={component.id}>
+        <button className={selectedComponentId === component.id ? 'outline-item active' : 'outline-item'} style={{ paddingLeft: 7 + depth * 13 }} onClick={() => setSelectedComponentId(component.id)}>
+          <span className="outline-kind">{component.kind.slice(0, 1).toUpperCase()}</span><span className="outline-name">{label}</span>
+        </button>
+        {children.map((child) => renderOutline(child, depth + 1))}
+      </div>
+    )
+  }
+
+  const renderScreenComponent = (component: ScreenComponent): ReactNode => {
+    const children = components.filter((item) => item.parentId === component.id)
+    const isLayout = component.kind === 'container' || component.kind === 'row' || component.kind === 'column'
+    const isSelected = selectedComponentId === component.id
+    return (
+      <div
+        key={component.id}
+        className={'screen-element' + (isSelected ? ' is-selected' : '') + (isLayout ? ' accepts-children' : '')}
+        style={{ width: component.width === 'fit' ? 'fit-content' : component.width, textAlign: component.align }}
+        onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id) }}
+        onDragOver={isLayout ? (event) => { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy' } : undefined}
+        onDrop={isLayout ? (event) => handleCanvasDrop(event, component.id) : undefined}
+      >
+        {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize, background: component.background }}>{component.text}</div>}
+        {component.kind === 'button' && <button className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }}>{component.text}</button>}
+        {component.kind === 'input' && <input className="screen-input-component" placeholder={component.hint || 'Enter text...'} readOnly style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
+        {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor, background: component.background }}><ImageIcon size={18} /> {component.text}</div>}
+        {component.kind === 'container' && <div className="screen-layout-placeholder container-placeholder" style={{ color: component.textColor, background: component.background }}><strong>{component.text || 'Container'}</strong><div className="nested-children">{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop components inside</span>}</div></div>}
+        {component.kind === 'row' && <div className="screen-layout-placeholder row-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into row</span>}</div>}
+        {component.kind === 'column' && <div className="screen-layout-placeholder column-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into column</span>}</div>}
+        {component.kind === 'switch' && <div className="screen-switch" style={{ color: component.textColor, background: component.background }}><span>{component.text}</span><i /></div>}
+        {component.kind === 'spacer' && <div className="screen-spacer">SPACER · 24 DP</div>}
+      </div>
+    )
   }
 
   const filteredGroups = useMemo(() => componentGroups.map((group) => ({
@@ -197,6 +266,11 @@ function App() {
                     <span className="component-glyph">{item.label.slice(0, 1)}</span><span>{item.label}</span><button aria-label={'Add ' + item.label} onClick={(event) => { event.stopPropagation(); addComponent(item.kind) }}><Plus size={13} /></button>
                   </div>)}
                 </div>)}
+                <div className="outline-section">
+                  <div className="component-group">SCREEN OUTLINE <span className="outline-total">{components.length}</span></div>
+                  {components.filter((item) => !item.parentId).map((item) => renderOutline(item))}
+                  {components.length === 0 && <div className="outline-empty">Your screen is empty.</div>}
+                </div>
                 <p className="panel-hint">Click a component or drag it onto the phone preview.</p>
               </div>
 
@@ -207,18 +281,8 @@ function App() {
                     <div className="preview-status"><span>9:41</span><span>●●●</span></div>
                     <div className="preview-appbar">My First App <span>⋮</span></div>
                     <div className="screen-content" onClick={() => setSelectedComponentId(null)}>
-                      {components.length === 0 && <div className="canvas-empty">Drag components here<br /><span>or choose one from the left panel</span></div>}
-                      {components.map((component) => <div key={component.id} className={'screen-element' + (selectedComponentId === component.id ? ' is-selected' : '')} style={{ width: component.width === 'fit' ? 'fit-content' : component.width, textAlign: component.align, background: component.background }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id) }}>
-                        {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize }}>{component.text}</div>}
-                        {component.kind === 'button' && <button className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }}>{component.text}</button>}
-                        {component.kind === 'input' && <input className="screen-input-component" placeholder={component.hint || 'Enter text...'} readOnly style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
-                        {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor }}><ImageIcon size={18} /> {component.text}</div>}
-                        {component.kind === 'container' && <div className="screen-layout-placeholder" style={{ color: component.textColor, background: component.background }}>Container <span>Drop child components here</span></div>}
-                        {component.kind === 'row' && <div className="screen-layout-placeholder row-placeholder" style={{ color: component.textColor, background: component.background }}><span /> <span /> <span /></div>}
-                        {component.kind === 'column' && <div className="screen-layout-placeholder column-placeholder" style={{ color: component.textColor, background: component.background }}><span /> <span /> <span /></div>}
-                        {component.kind === 'switch' && <div className="screen-switch" style={{ color: component.textColor }}><span>{component.text}</span><i /></div>}
-                        {component.kind === 'spacer' && <div className="screen-spacer">SPACER · 24 DP</div>}
-                      </div>)}
+                      {components.filter((item) => !item.parentId).length === 0 && <div className="canvas-empty">Drag components here<br /><span>or choose one from the left panel</span></div>}
+                      {components.filter((item) => !item.parentId).map((component) => renderScreenComponent(component))}
                     </div>
                   </div></div>
                 </div>
@@ -231,6 +295,7 @@ function App() {
                   <div className="selected-component-heading"><div className="selected-component-icon"><Settings2 size={16} /></div><div><strong>{selectedComponent.kind[0].toUpperCase() + selectedComponent.kind.slice(1)}</strong><span>Selected component</span></div></div>
                   {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'image' || selectedComponent.kind === 'container' || selectedComponent.kind === 'switch') && <label className="property-field"><span>TEXT / LABEL</span><input value={selectedComponent.text} onChange={(event) => updateSelectedComponent({ text: event.target.value })} /></label>}
                   {selectedComponent.kind === 'input' && <label className="property-field"><span>PLACEHOLDER</span><input value={selectedComponent.hint} onChange={(event) => updateSelectedComponent({ hint: event.target.value })} /></label>}
+                  <label className="property-field"><span>PARENT LAYOUT</span><select value={selectedComponent.parentId ?? ''} onChange={(event) => updateSelectedComponent({ parentId: event.target.value || null })}><option value="">Screen root</option>{allowedParentComponents.map((parent) => <option key={parent.id} value={parent.id}>{parent.kind.toUpperCase()} · {parent.text || parent.id.slice(0, 12)}</option>)}</select></label>
                   <label className="property-field"><span>WIDTH</span><select value={selectedComponent.width} onChange={(event) => updateSelectedComponent({ width: event.target.value })}><option value="100%">Match parent</option><option value="fit">Wrap content</option><option value="80%">80%</option><option value="60%">60%</option></select></label>
                   {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'input') && <>
                     <label className="property-field"><span>FONT SIZE · {selectedComponent.fontSize}px</span><input type="range" min="8" max="32" value={selectedComponent.fontSize} onChange={(event) => updateSelectedComponent({ fontSize: Number(event.target.value) })} /></label>
