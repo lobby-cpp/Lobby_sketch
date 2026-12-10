@@ -458,3 +458,22 @@
 .sdk-command-card pre{margin:0;padding:12px;border:1px solid #333340;border-radius:7px;background:#111219;color:#d2c8e8;font:9px/1.7 'Cascadia Code',Consolas,monospace;overflow:auto}
 @media(max-width:1120px){.generated-code-layout{grid-template-columns:230px minmax(0,1fr)}.generated-code-actions{flex-wrap:wrap;justify-content:flex-end}}
 @media(max-width:850px){.generated-code-toolbar,.sdk-heading{align-items:flex-start;flex-direction:column}.generated-code-actions{width:100%;justify-content:flex-start}.generated-code-layout{grid-template-columns:1fr}.generated-file-tree{max-height:240px}.sdk-package-grid{grid-template-columns:1fr}.sdk-requirement{text-align:left;width:100%}}
+
+/* Expanded native-style preview controls */
+.screen-control-label{display:flex;flex-direction:column;gap:7px;width:100%;padding:7px 4px;color:#5e596b;font-size:9px}
+.screen-control-label progress{display:block;width:100%;height:9px;accent-color:#795bd3}
+.screen-control-label input[type=range]{width:100%;accent-color:#795bd3}
+.screen-control-label input[type=range]:disabled{opacity:.45}
+.screen-switch{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:32px;padding:5px 8px;font-size:10px;cursor:pointer}
+.screen-switch input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.screen-switch i{position:relative;display:block;flex-shrink:0;width:29px;height:16px;border-radius:20px;background:#c6c2d0;transition:background .15s}
+.screen-switch i:after{position:absolute;content:"";left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .15s}
+.screen-switch input:checked+i{background:#795bd3}
+.screen-switch input:checked+i:after{transform:translateX(13px)}
+.screen-switch input:disabled+i{opacity:.45}
+.screen-control-label input[type=checkbox],.screen-control-label input[type=radio]{accent-color:#795bd3}
+.screen-control-label select,.screen-input-component{min-width:0;max-width:100%}
+.graph-event-list{max-height:245px;overflow:auto}
+.graph-event{min-height:34px}
+.graph-event span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
