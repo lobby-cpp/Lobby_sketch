@@ -1454,8 +1454,8 @@ function App() {
         <div className="side-label">BUILD</div>
         <nav className="nav-list">
           <button className={view === 'designer' ? 'nav-item active' : 'nav-item'} onClick={() => setView('designer')}><Smartphone size={17} /> <span>UI Designer</span><span className="nav-pill">NEW</span></button>
-          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Workflow size={17} /> <span>Logic Builder</span></button>
-          <button className={view === 'studio' ? 'nav-item active' : 'nav-item'} onClick={() => setView('studio')}><Blocks size={17} /> <span>Programming Studio</span></button>
+          <button className={view === 'studio' ? 'nav-item active' : 'nav-item'} onClick={() => setView('studio')}><Workflow size={17} /> <span>Logic Builder</span></button>
+          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Blocks size={17} /> <span>Legacy Graph</span></button>
           <button className={view === 'code' ? 'nav-item active' : 'nav-item'} onClick={() => setView('code')}><Code2 size={17} /> <span>Code Editor</span></button>
           <button className={view === 'sdk' ? 'nav-item active' : 'nav-item'} onClick={() => setView('sdk')}><HardDrive size={17} /> <span>Android SDK</span></button>
         </nav>
@@ -1479,7 +1479,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Logic Builder' : view === 'studio' ? 'Programming Studio' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
+          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Legacy Graph' : view === 'studio' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
           <div className="top-actions"><div className="search-box"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></div><button className="icon-button" title="Help"><CircleHelp size={17} /></button><div className="top-avatar">L</div></div>
         </header>
 
@@ -1498,7 +1498,7 @@ function App() {
         ) : (
           <section className="editor-page page-enter">
             <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>{activeProjectRecord?.packageName} · {activeProjectRecord?.screens.length ?? 0} screens</p></div><div className="editor-actions"><button className="secondary-button" onClick={renameActiveProject}><Pencil size={14} /> Rename</button><button className="secondary-button" onClick={exportActiveProject}><Download size={14} /> Export</button><button className="secondary-button project-delete-action" onClick={deleteActiveProject}><Trash2 size={14} /> Delete</button></div></div>
-            <div className="editor-tabs">{(['designer', 'logic', 'studio', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'studio' ? <Blocks size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : item === 'studio' ? 'Program Studio' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
+            <div className="editor-tabs">{(['designer', 'studio', 'logic', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'studio' ? <Blocks size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'studio' ? 'Logic Builder' : item === 'logic' ? 'Legacy Graph' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
             {(view === 'designer' || view === 'logic' || view === 'studio') && activeProjectRecord && <div className="screen-manager-bar">
               <div className="screen-manager-title"><span>SCREENS</span><strong>{activeScreen?.name ?? 'No screen'}</strong></div>
               <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
