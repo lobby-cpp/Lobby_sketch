@@ -105,34 +105,34 @@ const validColor = (value: string | undefined, fallback: string): string => {
 const xmlDimension = (value: string | undefined, fallback: 'match_parent' | 'wrap_content' = 'wrap_content'): string => {
   if (!value || value === 'fit' || value === 'wrap_content') return 'wrap_content'
   if (value === '100%' || value === 'match_parent') return 'match_parent'
-  if (/^\\d+(?:\\.\\d+)?$/.test(value)) return value + 'dp'
-  if (/^\\d+(?:\\.\\d+)?dp$/.test(value)) return value
+  if (/^\d+(?:\.\d+)?$/.test(value)) return value + 'dp'
+  if (/^\d+(?:\.\d+)?dp$/.test(value)) return value
   return fallback
 }
 
 const insetXmlAttributes = (name: 'padding' | 'layout_margin', insets?: { top: number; right: number; bottom: number; left: number }): string => {
   const sides = { top: insets?.top ?? 0, right: insets?.right ?? 0, bottom: insets?.bottom ?? 0, left: insets?.left ?? 0 }
   const values = Object.values(sides)
-  if (values.every((value) => value === values[0])) return values[0] > 0 ? `\\n        android:${name}="${values[0]}dp"` : ''
+  if (values.every((value) => value === values[0])) return values[0] > 0 ? `\n        android:${name}="${values[0]}dp"` : ''
   return (['top', 'right', 'bottom', 'left'] as const)
     .filter((side) => sides[side] > 0)
-    .map((side) => `\\n        android:${name}${side[0].toUpperCase()}${side.slice(1)}="${sides[side]}dp"`)
+    .map((side) => `\n        android:${name}${side[0].toUpperCase()}${side.slice(1)}="${sides[side]}dp"`)
     .join('')
 }
 
 const layoutExtraAttributes = (component: AndroidScreenComponent): string => {
   const margins = insetXmlAttributes('layout_margin', component.margin)
-  const weight = (component.weight ?? 0) > 0 ? `\\n        android:layout_weight="${component.weight}"` : ''
+  const weight = (component.weight ?? 0) > 0 ? `\n        android:layout_weight="${component.weight}"` : ''
   return margins + weight
 }
 
 const viewExtraAttributes = (component: AndroidScreenComponent): string => {
   const padding = insetXmlAttributes('padding', component.padding)
-  const visibility = component.visibility && component.visibility !== 'visible' ? `\\n        android:visibility="${component.visibility}"` : ''
-  const enabled = component.enabled === false ? '\\n        android:enabled="false"' : ''
-  const alpha = component.alpha !== undefined && component.alpha !== 1 ? `\\n        android:alpha="${Math.max(0, Math.min(1, component.alpha))}"` : ''
-  const elevation = (component.elevation ?? 0) > 0 ? `\\n        android:elevation="${component.elevation}dp"` : ''
-  const rotation = (component.rotation ?? 0) !== 0 ? `\\n        android:rotation="${component.rotation}"` : ''
+  const visibility = component.visibility && component.visibility !== 'visible' ? `\n        android:visibility="${component.visibility}"` : ''
+  const enabled = component.enabled === false ? '\n        android:enabled="false"' : ''
+  const alpha = component.alpha !== undefined && component.alpha !== 1 ? `\n        android:alpha="${Math.max(0, Math.min(1, component.alpha))}"` : ''
+  const elevation = (component.elevation ?? 0) > 0 ? `\n        android:elevation="${component.elevation}dp"` : ''
+  const rotation = (component.rotation ?? 0) !== 0 ? `\n        android:rotation="${component.rotation}"` : ''
   return padding + visibility + enabled + alpha + elevation + rotation
 }
 
