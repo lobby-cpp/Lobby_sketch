@@ -136,7 +136,7 @@ export const inspectAndroidSdkFolder = async (root: StoredDirectoryHandle): Prom
     installedPlatforms: platformNames,
     installedBuildTools: buildNames,
     hasCommandLineTools,
-    readyForLobbyDroid: hasPlatformTools && platformNames.includes('android-36') && buildNames.length > 0,
+    readyForLobbyDroid: hasPlatformTools && platformNames.includes('android-36') && buildNames.includes('35.0.0'),
     checkedAt: new Date().toISOString()
   }
 }
