@@ -540,17 +540,24 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
           const child = childId ? procedure.blocks[childId] : undefined
           const childDefinition = child ? model.blockDefinitions.find((candidate) => candidate.id === child.definitionId) : undefined
           const candidates = model.blockDefinitions.filter((candidate) => candidate.kind === 'value' && (item.dataType === 'any' || candidate.outputType === item.dataType || candidate.outputType === 'any'))
-          return <div className="ps-connected-input" key={item.id}><span>{item.label}<small>{item.dataType}</small></span>
-            {childDefinition && child ? <div className="ps-connected-block"><b>{childDefinition.name}</b><button onClick={() => updateProcedureBlock(procedure.id, rootId, { inputs: { ...instance.inputs, [item.id]: null } })}><X size={12}/></button></div> :
-              <select value="" onChange={(event) => {
-                const candidate = model.blockDefinitions.find((definitionItem) => definitionItem.id === event.target.value)
-                if (!candidate) return
-                const valueInstance = createBlockInstance(candidate)
-                commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({
-                  ...item, blocks: { ...item.blocks, [valueInstance.id]: valueInstance, [rootId]: { ...item.blocks[rootId], inputs: { ...item.blocks[rootId].inputs, [item.id]: valueInstance.id } } }, updatedAt: new Date().toISOString()
-                })) })
-              }}><option value="">Connect value…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}
-            {childDefinition && child && childDefinition.inputs.filter((inputItem) => inputItem.kind === 'field').map((field) => <label className="ps-instance-input" key={field.id}><span>{field.label}</span><input value={child.fields[field.id] ?? field.defaultValue ?? ''} onChange={(event) => {
+          return <div className="ps-connected-input ps-typed-input" key={item.id}>
+            <span>{item.label}<small>{item.dataType}</small></span>
+            <div className="ps-value-controls">
+              <input type={item.dataType === 'number' ? 'number' : 'text'} value={instance.fields[item.id] ?? item.defaultValue ?? ''} placeholder="Literal value or connected block" onChange={(event) => updateProcedureBlock(procedure.id, rootId, { fields: { ...instance.fields, [item.id]: event.target.value } })}/>
+              <div className="ps-value-connection">
+                {childDefinition && child
+                  ? <div className="ps-connected-block"><b>{childDefinition.name}</b><button onClick={() => updateProcedureBlock(procedure.id, rootId, { inputs: { ...instance.inputs, [item.id]: null } })}><X size={12}/></button></div>
+                  : <select value="" onChange={(event) => {
+                    const candidate = model.blockDefinitions.find((definitionItem) => definitionItem.id === event.target.value)
+                    if (!candidate) return
+                    const valueInstance = createBlockInstance(candidate)
+                    commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({
+                      ...item, blocks: { ...item.blocks, [valueInstance.id]: valueInstance, [rootId]: { ...item.blocks[rootId], inputs: { ...item.blocks[rootId].inputs, [item.id]: valueInstance.id } } }, updatedAt: new Date().toISOString()
+                    })) })
+                  }}><option value="">Connect value…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}
+              </div>
+            </div>
+            {childDefinition && child && childDefinition.inputs.filter((inputItem) => inputItem.kind === 'field' || inputItem.kind === 'value').map((field) => <label className="ps-instance-input" key={field.id}><span>{field.label}</span><input value={child.fields[field.id] ?? field.defaultValue ?? ''} onChange={(event) => {
               const updatedChild = { ...child, fields: { ...child.fields, [field.id]: event.target.value } }
               commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({ ...item, blocks: { ...item.blocks, [child.id]: updatedChild } })) })
             }}/></label>)}
