@@ -352,7 +352,11 @@ export const normalizeProgrammingModel = (
   const raw = value as Partial<ProgrammingProjectModel>
   const byId = <T extends { id: string }>(items: unknown, fallback: T[]): T[] => {
     if (!Array.isArray(items)) return fallback
-    return items.filter((item): item is T => Boolean(item && typeof item === 'object' && typeof (item as T).id === 'string'))
+    const valid = items.filter((item): item is T => Boolean(item && typeof item === 'object' && typeof (item as T).id === 'string'))
+    const rawById = new Map(valid.map((item) => [item.id, item]))
+    const defaultsMerged = fallback.map((item) => ({ ...item, ...(rawById.get(item.id) ?? {}) }))
+    const defaultIds = new Set(fallback.map((item) => item.id))
+    return [...defaultsMerged, ...valid.filter((item) => !defaultIds.has(item.id))]
   }
   const normalizedActivities: Record<string, ActivityProgrammingState> = {}
   const rawActivities = raw.activities && typeof raw.activities === 'object' ? raw.activities : {}
