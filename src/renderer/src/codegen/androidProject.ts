@@ -174,9 +174,11 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     const text = xmlEscape(component.text ?? '')
     const textColor = validColor(component.textColor, '#29233C')
     const background = validColor(component.background, '#FFFFFF')
-    const backgroundAttr = component.background && component.background !== 'transparent'
-      ? ` android:background="${background}"`
+    const hasBackground = Boolean(component.background && component.background !== 'transparent')
+    const backgroundAttr = hasBackground
+      ? component.cornerRadius && component.cornerRadius > 0 ? ` android:background="@drawable/bg_${id}"` : ` android:background="${background}"`
       : ''
+    const backgroundTintAttr = !component.cornerRadius && hasBackground ? ` android:backgroundTint="${background}"` : ''
     const sizeAttrs = `android:layout_width="${width}"\n        android:layout_height="${height}"${layoutExtra}`
 
     if (component.kind === 'container' || component.kind === 'row' || component.kind === 'column') {
@@ -201,7 +203,7 @@ ${children}
         android:text="${text}"
         android:textColor="${textColor}"
         android:backgroundTint="${background}"
-        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${viewExtra} />`
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${backgroundTintAttr}${backgroundAttr}${viewExtra} />`
     }
 
     if (component.kind === 'input') {
@@ -211,7 +213,7 @@ ${children}
         android:hint="${xmlEscape(component.hint || 'Enter text...')}"
         android:textColor="${textColor}"
         android:backgroundTint="${background}"
-        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${viewExtra} />`
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${backgroundTintAttr}${backgroundAttr}${viewExtra} />`
     }
 
     if (component.kind === 'switch') {
@@ -757,6 +759,13 @@ ${initialVariableEntries}
 
   for (const [index, screen] of screens.entries()) {
     const className = classNamesByScreenId.get(screen.id)!
+    const componentIds = makeComponentIds(screen.components ?? [])
+    for (const component of screen.components ?? []) {
+      const drawableId = componentIds.get(component.id)
+      if (drawableId && (component.cornerRadius ?? 0) > 0 && component.background && component.background !== 'transparent') {
+        add(`app/src/main/res/drawable/bg_${drawableId}.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n    <solid android:color="${validColor(component.background, '#FFFFFF')}" />\n    <corners android:radius="${Math.max(0, component.cornerRadius ?? 0)}dp" />\n</shape>\n`)
+      }
+    }
     add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId))
     add(`app/src/main/res/layout/activity_${safeResourceName(screen.id)}.xml`, buildLayoutXml(screen))
   }
