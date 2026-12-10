@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react'
-import { arrangeGraphNodes, componentTriggers, createGraphEvent, createGraphNode, executeGraph, isLifecycleTrigger, lifecycleTriggers, logicNodeRegistry, logicTriggerLabels, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicEventTrigger, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
+import { arrangeGraphNodes, componentTriggers, createGraphEvent, createGraphNode, executeGraph, isLifecycleTrigger, lifecycleTriggers, logicNodeRegistry, logicTriggerLabels, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicEventTrigger, type LogicNode, type LogicNodeType, type ScreenEvent, type GraphExecutionContext } from './logic/graph'
 import { createAndroidProjectZip, generateAndroidProject } from './codegen/androidProject'
 import { clearSavedAndroidSdk, restoreAndroidSdkFolder, selectAndroidSdkFolder, type AndroidSdkReport } from './sdk/androidSdk'
 import {
@@ -710,6 +710,7 @@ function App() {
       return
     }
     if (activeScreen) {
+      runScreenTrigger(activeScreen, 'onBackPressed')
       runScreenTrigger(activeScreen, 'onPause')
       runScreenTrigger(activeScreen, 'onStop')
     }
@@ -723,12 +724,16 @@ function App() {
     setPreviewNotice('Returned to ' + previousScreen.name)
   }
 
-  const runPreviewGraphEvent = (screenEvent: ScreenEvent) => {
-    const result = executeGraph(screenEvent, activeProjectRecord?.variables ?? {}, {
+  const runPreviewGraphEvent = (
+    screenEvent: ScreenEvent,
+    initialVariables: Record<string, string> = activeProjectRecord?.variables ?? {},
+    initialComponentState: GraphExecutionContext = {
       componentText: previewComponentText,
       componentVisibility: previewComponentVisibility,
       componentEnabled: previewComponentEnabled
-    })
+    }
+  ) => {
+    const result = executeGraph(screenEvent, initialVariables, initialComponentState)
     setPreviewComponentText(result.componentText ?? {})
     setPreviewComponentVisibility(result.componentVisibility ?? {})
     setPreviewComponentEnabled(result.componentEnabled ?? {})
@@ -739,10 +744,25 @@ function App() {
     }
     if (result.navigateTo) navigatePreviewToScreen(result.navigateTo)
     else if (result.notice) setPreviewNotice(result.notice)
+    return result
   }
 
   const runScreenTrigger = (screen: ProjectScreen, trigger: LogicEventTrigger) => {
-    screen.events.filter((event) => !event.componentId && event.trigger === trigger).forEach(runPreviewGraphEvent)
+    let variables = { ...(activeProjectRecord?.variables ?? {}) }
+    let runtime: GraphExecutionContext = {
+      componentText: previewComponentText,
+      componentVisibility: previewComponentVisibility,
+      componentEnabled: previewComponentEnabled
+    }
+    screen.events.filter((event) => !event.componentId && event.trigger === trigger).forEach((event) => {
+      const result = runPreviewGraphEvent(event, variables, runtime)
+      variables = result.variables
+      runtime = {
+        componentText: result.componentText,
+        componentVisibility: result.componentVisibility,
+        componentEnabled: result.componentEnabled
+      }
+    })
   }
 
   useEffect(() => {
@@ -757,16 +777,22 @@ function App() {
   }, [view, activeProjectId, activeScreenId])
 
   const handlePreviewComponentEvent = (component: ScreenComponent, trigger: LogicEventTrigger, value?: string) => {
-    if (value !== undefined) setPreviewComponentText((items) => {
+    let nextText = previewComponentText
+    if (value !== undefined) {
       if (component.kind === 'radio' && value === 'true') {
-        const next = { ...items }
-        components.filter((item) => item.kind === 'radio').forEach((item) => { next[item.id] = String(item.id === component.id) })
-        return next
+        nextText = { ...previewComponentText }
+        components.filter((item) => item.kind === 'radio').forEach((item) => { nextText[item.id] = String(item.id === component.id) })
+      } else {
+        nextText = { ...previewComponentText, [component.id]: value }
       }
-      return { ...items, [component.id]: value }
-    })
+      setPreviewComponentText(nextText)
+    }
     const event = activeScreen?.events?.find((item) => item.componentId === component.id && item.trigger === trigger)
-    if (event) runPreviewGraphEvent(event)
+    if (event) runPreviewGraphEvent(event, activeProjectRecord?.variables ?? {}, {
+      componentText: nextText,
+      componentVisibility: previewComponentVisibility,
+      componentEnabled: previewComponentEnabled
+    })
   }
 
   const handlePreviewComponentClick = (component: ScreenComponent) => {
