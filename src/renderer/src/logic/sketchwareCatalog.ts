@@ -217,10 +217,11 @@ export const importSketchwareCatalog = (
   const groupMap = new Map<string, EventGroupDefinition>()
   const eventDefinitions: EventDefinition[] = []
   eventRows.forEach((item, index) => {
-    const listener = str(item.listener, str(item.var, 'Custom'))
-    const variable = str(item.var, listener)
+    const rawListener = str(item.listener).trim()
+    const variable = str(item.var).trim()
+    const listener = rawListener || variable || 'Custom'
     const component = componentByType.get(listener.toLowerCase()) ?? componentByType.get(variable.toLowerCase())
-    const knownActivity = !listener || ['activity', 'android.app.activity', 'actionbar'].includes(listener.toLowerCase())
+    const knownActivity = (!rawListener && (!variable || variable.toLowerCase().includes('activity'))) || ['activity', 'android.app.activity', 'actionbar'].includes(listener.toLowerCase())
     const knownWidget = ['view', 'scroll', 'touch', 'clickable', 'actionbar'].some((part) => listener.toLowerCase().includes(part))
     const ownerKind: EventOwnerKind = knownActivity ? 'activity' : knownWidget ? 'widget' : component || listener ? 'component' : 'custom'
     const groupId = 'sketchware-event-group-' + safeId(listener || 'custom')
