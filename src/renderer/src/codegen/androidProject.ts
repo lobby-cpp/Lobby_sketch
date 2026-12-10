@@ -330,9 +330,9 @@ const activitySource = (
       } else {
         const openBrace = generatedTemplate.indexOf('{')
         const closeBrace = generatedTemplate.lastIndexOf('}')
-        const body = openBrace >= 0 && closeBrace > openBrace
-          ? generatedTemplate.slice(openBrace + 1, closeBrace).trim()
-          : generatedTemplate
+        const body = (openBrace >= 0 && closeBrace > openBrace
+          ? generatedTemplate.slice(openBrace + 1, closeBrace)
+          : generatedTemplate).split('\\n').filter((line) => !/^\\s*super\\.[A-Za-z_$][\\w$]*\\s*\\([^;]*\\);?\\s*$/.test(line)).join('\\n').trim()
         const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
         programMethods.push('    private void ' + methodName + '() {\\n' + (body ? body.split('\\n').map((line) => '        ' + line).join('\\n') : '') + '\\n    }')
         if (lifecycleTrigger) {
@@ -351,7 +351,7 @@ const activitySource = (
       const componentInstance = programState?.componentInstances.find((item) => item.id === instance.ownerId)
       if (!componentInstance) continue
       const generated = compileEventTemplate(definition, compiled.code, componentInstance.instanceName)
-      const looksLikeMethod = /(?:@Override|\\b(?:private|public|protected)\\s+(?:static\\s+)?[\\w$.<>\\[\\]]+\\s+[A-Za-z_$][\\w$]*\\s*\\()/m.test(generated)
+      const looksLikeMethod = /(?:@Override|\b(?:private|public|protected)\s+(?:static\s+)?[\w$.<>\[\]]+\s+[A-Za-z_$][\w$]*\s*\()/m.test(generated)
       if (looksLikeMethod) programMethods.push(generated.split('\\n').map((line) => '    ' + line).join('\\n'))
       else componentBindings.push(...generated.split('\\n').map((line) => '        ' + line))
     }
