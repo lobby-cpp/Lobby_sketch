@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
   Command, Copy, Folder, FolderOpen, Grid2X2, Image as ImageIcon,
   LayoutDashboard, Layers3, Plus, Search, Settings2, Smartphone,
   Sparkles, Terminal, Trash2, WandSparkles, Workflow, Zap,
-  ArrowUp, ArrowDown
+  ArrowUp, ArrowDown, Download, Upload, Pencil, FilePlus2, X
 } from 'lucide-react'
 
 type View = 'overview' | 'designer' | 'logic' | 'code'
@@ -49,34 +49,135 @@ const makeComponent = (kind: ComponentKind): ScreenComponent => {
   return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind], parentId: null }
 }
 
-const recentProjects = [
-  { name: 'My First App', packageName: 'com.example.myfirstapp', updated: 'Today', color: 'violet' },
-  { name: 'Habit Tracker', packageName: 'com.lobby.habittracker', updated: 'Yesterday', color: 'blue' },
-  { name: 'Campus Connect', packageName: 'com.lobby.campusconnect', updated: '3 days ago', color: 'orange' }
-]
+interface ProjectScreen {
+  id: string
+  name: string
+  components: ScreenComponent[]
+}
+
+interface LobbyProject {
+  id: string
+  name: string
+  packageName: string
+  screens: ProjectScreen[]
+  updatedAt: string
+}
+
+interface WorkspaceSnapshot {
+  projects: LobbyProject[]
+  activeProjectId: string
+  activeScreenId: string
+}
+
+const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+
+const normalizeComponents = (items: unknown): ScreenComponent[] => {
+  if (!Array.isArray(items)) return []
+  return items.map((item: any) => ({ ...item, parentId: item.parentId ?? null })) as ScreenComponent[]
+}
+
+const makeProject = (name: string, components: ScreenComponent[] = []): LobbyProject => {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'myapp'
+  return {
+    id: makeId('project'),
+    name,
+    packageName: 'com.example.' + slug,
+    updatedAt: new Date().toISOString(),
+    screens: [{ id: makeId('screen'), name: 'MainActivity', components }]
+  }
+}
+
+const loadWorkspace = (): WorkspaceSnapshot => {
+  try {
+    const saved = localStorage.getItem('lobbydroid-workspace-v1')
+    if (saved) {
+      const parsed = JSON.parse(saved) as Partial<WorkspaceSnapshot>
+      if (Array.isArray(parsed.projects) && parsed.projects.length > 0) {
+        const projects = parsed.projects
+          .filter((project: any) => project && typeof project.id === 'string' && typeof project.name === 'string' && Array.isArray(project.screens))
+          .map((project: any) => ({
+            ...project,
+            screens: project.screens
+              .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
+              .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components) }))
+          }))
+          .filter((project: LobbyProject) => project.screens.length > 0)
+        if (projects.length > 0) {
+          const activeProjectId = projects.some((project) => project.id === parsed.activeProjectId) ? parsed.activeProjectId! : projects[0].id
+          const activeProject = projects.find((project) => project.id === activeProjectId) ?? projects[0]
+          const activeScreenId = activeProject.screens.some((screen) => screen.id === parsed.activeScreenId) ? parsed.activeScreenId! : activeProject.screens[0].id
+          return { projects, activeProjectId, activeScreenId }
+        }
+      }
+    }
+  } catch {
+    // Fall through to a one-time migration from the old single-screen editor.
+  }
+
+  let migratedComponents = initialScreenComponents
+  try {
+    const legacy = localStorage.getItem('lobbydroid-screen-components')
+    if (legacy) migratedComponents = normalizeComponents(JSON.parse(legacy))
+  } catch {
+    migratedComponents = initialScreenComponents
+  }
+
+  const projects = [
+    makeProject('My First App', migratedComponents),
+    makeProject('Habit Tracker'),
+    makeProject('Campus Connect')
+  ]
+  return {
+    projects,
+    activeProjectId: projects[0].id,
+    activeScreenId: projects[0].screens[0].id
+  }
+}
+
+const formatUpdated = (isoDate: string) => {
+  const days = Math.floor((Date.now() - new Date(isoDate).getTime()) / 86400000)
+  if (!Number.isFinite(days) || days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  return new Date(isoDate).toLocaleDateString()
+}
 function App() {
   const [view, setView] = useState<View>('overview')
-  const [activeProject, setActiveProject] = useState('My First App')
+  const [initialWorkspace] = useState<WorkspaceSnapshot>(() => loadWorkspace())
+  const [projects, setProjects] = useState<LobbyProject[]>(initialWorkspace.projects)
+  const [activeProjectId, setActiveProjectId] = useState(initialWorkspace.activeProjectId)
+  const [activeScreenId, setActiveScreenId] = useState(initialWorkspace.activeScreenId)
   const [showNewProject, setShowNewProject] = useState(false)
   const [projectName, setProjectName] = useState('Untitled App')
-  const [createdProjects, setCreatedProjects] = useState<string[]>([])
+  const [showNewScreen, setShowNewScreen] = useState(false)
+  const [screenName, setScreenName] = useState('NewScreen')
   const [components, setComponents] = useState<ScreenComponent[]>(() => {
-    try {
-      const saved = localStorage.getItem('lobbydroid-screen-components')
-      return saved
-        ? (JSON.parse(saved) as ScreenComponent[]).map((item) => ({ ...item, parentId: item.parentId ?? null }))
-        : initialScreenComponents
-    } catch {
-      return initialScreenComponents
-    }
+    const project = initialWorkspace.projects.find((item) => item.id === initialWorkspace.activeProjectId)
+    return project?.screens.find((screen) => screen.id === initialWorkspace.activeScreenId)?.components ?? []
   })
-  const [selectedComponentId, setSelectedComponentId] = useState<string | null>('welcome-title')
+  const [selectedComponentId, setSelectedComponentId] = useState<string | null>(() => components[0]?.id ?? null)
   const [componentSearch, setComponentSearch] = useState('')
+  const [importError, setImportError] = useState('')
+  const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
+  const activeProject = activeProjectRecord?.name ?? 'No project selected'
+  const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
 
   useEffect(() => {
-    try { localStorage.setItem('lobbydroid-screen-components', JSON.stringify(components)) } catch { /* storage may be unavailable */ }
-  }, [components])
+    try {
+      localStorage.setItem('lobbydroid-workspace-v1', JSON.stringify({ projects, activeProjectId, activeScreenId }))
+    } catch {
+      setImportError('Browser storage is full. Export your project and clear some browser data.')
+    }
+  }, [projects, activeProjectId, activeScreenId])
+
+  useEffect(() => {
+    if (!activeProjectId || !activeScreenId) return
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      screens: project.screens.map((screen) => screen.id === activeScreenId ? { ...screen, components } : screen)
+    })))
+  }, [components, activeProjectId, activeScreenId])
 
   const getDescendantIds = (componentId: string) => {
     const descendants: string[] = []
@@ -203,19 +304,168 @@ function App() {
     items: group.items.filter((item) => item.label.toLowerCase().includes(componentSearch.toLowerCase()))
   })).filter((group) => group.items.length > 0), [componentSearch])
 
-  const openProject = (name: string) => {
-    setActiveProject(name)
+  const openProject = (projectId: string) => {
+    const project = projects.find((item) => item.id === projectId)
+    if (!project) return
+    const screen = project.screens[0]
+    setActiveProjectId(project.id)
+    setActiveScreenId(screen.id)
+    setComponents(screen.components)
+    setSelectedComponentId(screen.components[0]?.id ?? null)
     setView('designer')
+  }
+
+  const switchScreen = (screenId: string) => {
+    const screen = activeProjectRecord?.screens.find((item) => item.id === screenId)
+    if (!screen) return
+    setActiveScreenId(screen.id)
+    setComponents(screen.components)
+    setSelectedComponentId(screen.components[0]?.id ?? null)
   }
 
   const createProject = () => {
     const cleanName = projectName.trim()
     if (!cleanName) return
-    setCreatedProjects((items) => [cleanName, ...items])
-    setActiveProject(cleanName)
+    if (projects.some((project) => project.name.toLowerCase() === cleanName.toLowerCase())) {
+      setImportError('A project with that name already exists.')
+      return
+    }
+    const project = makeProject(cleanName)
+    setProjects((items) => [project, ...items])
+    setActiveProjectId(project.id)
+    setActiveScreenId(project.screens[0].id)
+    setComponents([])
+    setSelectedComponentId(null)
     setShowNewProject(false)
     setProjectName('Untitled App')
     setView('designer')
+  }
+
+  const createScreen = () => {
+    const cleanName = screenName.trim().replace(/\\.xml$/i, '')
+    if (!cleanName || !activeProjectRecord) return
+    if (activeProjectRecord.screens.some((screen) => screen.name.toLowerCase() === cleanName.toLowerCase())) {
+      setImportError('That screen name already exists in this project.')
+      return
+    }
+    const screen: ProjectScreen = { id: makeId('screen'), name: cleanName, components: [] }
+    setProjects((items) => items.map((project) => project.id === activeProjectId ? { ...project, screens: [...project.screens, screen] } : project))
+    setActiveScreenId(screen.id)
+    setComponents([])
+    setSelectedComponentId(null)
+    setShowNewScreen(false)
+    setScreenName('NewScreen')
+    setView('designer')
+  }
+
+  const renameActiveScreen = () => {
+    if (!activeScreen || !activeProjectRecord) return
+    const answer = window.prompt('Rename screen', activeScreen.name)
+    const cleanName = answer?.trim().replace(/\\.xml$/i, '')
+    if (!cleanName || cleanName === activeScreen.name) return
+    if (activeProjectRecord.screens.some((screen) => screen.id !== activeScreen.id && screen.name.toLowerCase() === cleanName.toLowerCase())) {
+      window.alert('A screen with that name already exists.')
+      return
+    }
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project, screens: project.screens.map((screen) => screen.id === activeScreen.id ? { ...screen, name: cleanName } : screen)
+    })))
+  }
+
+  const deleteActiveScreen = () => {
+    if (!activeProjectRecord || !activeScreen) return
+    if (activeProjectRecord.screens.length <= 1) {
+      window.alert('Every project needs at least one screen.')
+      return
+    }
+    if (!window.confirm('Delete ' + activeScreen.name + ' and all of its components?')) return
+    const remaining = activeProjectRecord.screens.filter((screen) => screen.id !== activeScreen.id)
+    const next = remaining[0]
+    setProjects((items) => items.map((project) => project.id === activeProjectId ? { ...project, screens: remaining } : project))
+    setActiveScreenId(next.id)
+    setComponents(next.components)
+    setSelectedComponentId(next.components[0]?.id ?? null)
+  }
+
+  const renameActiveProject = () => {
+    if (!activeProjectRecord) return
+    const answer = window.prompt('Rename project', activeProjectRecord.name)
+    const cleanName = answer?.trim()
+    if (!cleanName || cleanName === activeProjectRecord.name) return
+    if (projects.some((project) => project.id !== activeProjectId && project.name.toLowerCase() === cleanName.toLowerCase())) {
+      window.alert('A project with that name already exists.')
+      return
+    }
+    setProjects((items) => items.map((project) => project.id === activeProjectId ? { ...project, name: cleanName } : project))
+  }
+
+  const deleteActiveProject = () => {
+    if (!activeProjectRecord) return
+    if (projects.length <= 1) {
+      window.alert('Keep at least one project in your workspace.')
+      return
+    }
+    if (!window.confirm('Delete the project "' + activeProjectRecord.name + '" and all of its screens?')) return
+    const remaining = projects.filter((project) => project.id !== activeProjectId)
+    const next = remaining[0]
+    setProjects(remaining)
+    setActiveProjectId(next.id)
+    setActiveScreenId(next.screens[0].id)
+    setComponents(next.screens[0].components)
+    setSelectedComponentId(next.screens[0].components[0]?.id ?? null)
+    setView('overview')
+  }
+
+  const exportActiveProject = () => {
+    if (!activeProjectRecord) return
+    const projectToExport = {
+      ...activeProjectRecord,
+      screens: activeProjectRecord.screens.map((screen) => screen.id === activeScreenId ? { ...screen, components } : screen)
+    }
+    const blob = new Blob([JSON.stringify({ format: 'lobbydroid-project', version: 1, project: projectToExport }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = projectToExport.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.lobbydroid.json'
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const importProjectFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const parsed = JSON.parse(await file.text())
+      const source = parsed?.project
+      if (parsed?.format !== 'lobbydroid-project' || !source || typeof source.name !== 'string' || !Array.isArray(source.screens) || source.screens.length === 0) {
+        throw new Error('This file is not a valid LobbyDroid project backup.')
+      }
+      const imported: LobbyProject = {
+        id: makeId('project'),
+        name: source.name,
+        packageName: typeof source.packageName === 'string' ? source.packageName : 'com.example.importedapp',
+        updatedAt: new Date().toISOString(),
+        screens: source.screens.map((screen: any) => ({
+          id: makeId('screen'),
+          name: typeof screen.name === 'string' ? screen.name : 'MainActivity',
+          components: normalizeComponents(screen.components)
+        }))
+      }
+      const uniqueName = projects.some((project) => project.name.toLowerCase() === imported.name.toLowerCase())
+        ? imported.name + ' (Imported)'
+        : imported.name
+      imported.name = uniqueName
+      setProjects((items) => [imported, ...items])
+      setActiveProjectId(imported.id)
+      setActiveScreenId(imported.screens[0].id)
+      setComponents(imported.screens[0].components)
+      setSelectedComponentId(imported.screens[0].components[0]?.id ?? null)
+      setView('designer')
+      setImportError('')
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'Unable to import this project.')
+    }
   }
 
   return (
