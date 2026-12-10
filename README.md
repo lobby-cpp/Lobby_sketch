@@ -4,10 +4,12 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 ## Current status
 
-**Milestone 1.0 — Widgets & Event Programming**
+**Milestone 1.1 — Layout Properties & Reusable Widgets**
 - React + TypeScript application powered by Vite (no Electron runtime)
 - Persistent workspace containing multiple projects and screens
 - Visual component palette with Text, Button, Input, Image, Container, Row, Column, Switch, Checkbox, Radio Button, Spinner, Progress Bar, Seek Bar, hierarchy outline, and editable widget properties
+- Expanded component inspector with Android view IDs, width and height, per-side padding and margins, layout weight, visibility, enabled state, alpha, elevation, corner radius, and rotation
+- Save a selected component tree as a reusable project widget; saved widget templates can be inserted again and preserve their nested components and component event flows
 - Event flows for Activity lifecycle callbacks (`onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`, and others) and component events (`onClick`, `onLongClick`, `onTextChanged`, `onCheckedChanged`)
 - Component logic blocks for setting and reading text, changing visibility and enabled state, project variables, conditions, messages, and navigation
 - Live designer interactions for text inputs and common controls; lifecycle event flows run in the in-browser screen preview
@@ -24,7 +26,7 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 Open a project and select **Generated Code** to preview each generated source/configuration file. Use **Export Android ZIP** to download a complete Android Gradle project that can be opened in Android Studio.
 
-The generated project includes Java Activity classes for each screen, XML layouts, an Android manifest, shared in-memory app variables, graph-backed Activity lifecycle callbacks and component event listeners, native Android widgets, root and app Gradle build files, Gradle properties, and a first-build Gradle bootstrap launcher.
+The generated project includes Java Activity classes for each screen, XML layouts, an Android manifest, shared in-memory app variables, graph-backed Activity lifecycle callbacks and component event listeners, native Android widgets, generated Android view IDs, dimensions, per-side padding and margins, layout weights, visibility and enabled attributes, optional rounded-corner drawable resources, root and app Gradle build files, Gradle properties, and a first-build Gradle bootstrap launcher.
 
 On Windows, extract the generated ZIP, open PowerShell in the project folder, and run:
 
@@ -48,6 +50,13 @@ Open **Logic Builder** to create either an Activity lifecycle event or a compone
 The current component blocks can show a message, navigate to another screen, set/read a project variable, set a widget's text, get a widget's text into a variable, change visibility, enable or disable a widget, and branch with If / Else. Connect block outputs to define execution order. These flows are saved with the project and are used by the browser preview and Android source generator.
 
 Component event and lifecycle behavior is still an evolving runtime: advanced Android services, permissions, background work, data persistence, and the complete Android widget API are not yet implemented.
+
+
+### Component properties and reusable widgets
+
+Select a component in the Designer to edit its Android view ID, width, height, margin, padding, layout weight, visibility, enabled state, alpha, elevation, corner radius, and rotation. Dimensions accept `match_parent`, `wrap_content`, or explicit `dp` values. Margins and padding are independently configurable for the top, right, bottom, and left edges.
+
+Use **Save widget** on the selected component to save that component and its nested children as a reusable widget in the current project. Saved widget templates appear in the **My Widgets** palette. Adding one creates fresh component IDs and remaps its internal component references and component event graphs so separate instances do not share IDs.
 
 ## SDK selection in LobbyDroid
 
