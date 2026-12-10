@@ -52,10 +52,34 @@ const makeComponent = (kind: ComponentKind): ScreenComponent => {
   return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind], parentId: null }
 }
 
+type LogicBlockType = 'message' | 'navigate' | 'set-variable' | 'if'
+type LogicConditionOperator = 'equals' | 'not-equals' | 'contains' | 'is-empty' | 'not-empty'
+
+interface LogicBlock {
+  id: string
+  type: LogicBlockType
+  message: string
+  targetScreenId: string
+  variableName: string
+  value: string
+  conditionVariable: string
+  conditionOperator: LogicConditionOperator
+  conditionValue: string
+  thenBlocks: LogicBlock[]
+  elseBlocks: LogicBlock[]
+}
+
+interface ScreenEvent {
+  id: string
+  componentId: string
+  blocks: LogicBlock[]
+}
+
 interface ProjectScreen {
   id: string
   name: string
   components: ScreenComponent[]
+  events: ScreenEvent[]
 }
 
 interface LobbyProject {
@@ -63,6 +87,7 @@ interface LobbyProject {
   name: string
   packageName: string
   screens: ProjectScreen[]
+  variables: Record<string, string>
   updatedAt: string
 }
 
@@ -73,6 +98,48 @@ interface WorkspaceSnapshot {
 }
 
 const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+
+const makeLogicBlock = (type: LogicBlockType, targetScreenId = ''): LogicBlock => ({
+  id: makeId('block'),
+  type,
+  message: 'Hello from LobbyDroid!',
+  targetScreenId,
+  variableName: 'myVariable',
+  value: 'value',
+  conditionVariable: 'myVariable',
+  conditionOperator: 'equals',
+  conditionValue: 'value',
+  thenBlocks: [],
+  elseBlocks: []
+})
+
+const normalizeLogicBlocks = (items: unknown): LogicBlock[] => {
+  if (!Array.isArray(items)) return []
+  return items.filter((item: any) => item && typeof item === 'object').map((item: any) => ({
+    ...makeLogicBlock(item.type === 'navigate' || item.type === 'set-variable' || item.type === 'if' ? item.type : 'message'),
+    ...item,
+    id: typeof item.id === 'string' ? item.id : makeId('block'),
+    type: (['message', 'navigate', 'set-variable', 'if'].includes(item.type) ? item.type : 'message') as LogicBlockType,
+    message: typeof item.message === 'string' ? item.message : 'Hello from LobbyDroid!',
+    targetScreenId: typeof item.targetScreenId === 'string' ? item.targetScreenId : '',
+    variableName: typeof item.variableName === 'string' ? item.variableName : 'myVariable',
+    value: typeof item.value === 'string' ? item.value : 'value',
+    conditionVariable: typeof item.conditionVariable === 'string' ? item.conditionVariable : 'myVariable',
+    conditionOperator: (['equals', 'not-equals', 'contains', 'is-empty', 'not-empty'].includes(item.conditionOperator) ? item.conditionOperator : 'equals') as LogicConditionOperator,
+    conditionValue: typeof item.conditionValue === 'string' ? item.conditionValue : 'value',
+    thenBlocks: normalizeLogicBlocks(item.thenBlocks),
+    elseBlocks: normalizeLogicBlocks(item.elseBlocks)
+  }))
+}
+
+const normalizeEvents = (items: unknown): ScreenEvent[] => {
+  if (!Array.isArray(items)) return []
+  return items.filter((item: any) => item && typeof item.componentId === 'string').map((item: any) => ({
+    id: typeof item.id === 'string' ? item.id : makeId('event'),
+    componentId: item.componentId,
+    blocks: normalizeLogicBlocks(item.blocks)
+  }))
+}
 
 const normalizeComponents = (items: unknown): ScreenComponent[] => {
   if (!Array.isArray(items)) return []
@@ -86,7 +153,8 @@ const makeProject = (name: string, components: ScreenComponent[] = []): LobbyPro
     name,
     packageName: 'com.example.' + slug,
     updatedAt: new Date().toISOString(),
-    screens: [{ id: makeId('screen'), name: 'MainActivity', components }]
+    screens: [{ id: makeId('screen'), name: 'MainActivity', components, events: [] }],
+    variables: {}
   }
 }
 
@@ -100,9 +168,10 @@ const loadWorkspace = (): WorkspaceSnapshot => {
           .filter((project: any) => project && typeof project.id === 'string' && typeof project.name === 'string' && Array.isArray(project.screens))
           .map((project: any) => ({
             ...project,
+            variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
-              .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components) }))
+              .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components), events: normalizeEvents(screen.events) }))
           }))
           .filter((project: LobbyProject) => project.screens.length > 0)
         if (projects.length > 0) {
@@ -162,10 +231,15 @@ function App() {
   const [importError, setImportError] = useState('')
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
   const [previewNotice, setPreviewNotice] = useState('')
+  const [logicComponentId, setLogicComponentId] = useState<string>(() => components.find((item) => item.kind === 'button')?.id ?? '')
+  const [newLogicBlockType, setNewLogicBlockType] = useState<LogicBlockType>('message')
   const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
+  const logicButtons = components.filter((item) => item.kind === 'button')
+  const selectedLogicEvent = activeScreen?.events?.find((event) => event.componentId === logicComponentId) ?? null
+  const logicVariables = activeProjectRecord?.variables ?? {}
 
   useEffect(() => {
     try {
@@ -186,7 +260,9 @@ function App() {
     setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
       ...project,
       updatedAt: new Date().toISOString(),
-      screens: project.screens.map((screen) => screen.id === activeScreenId ? { ...screen, components } : screen)
+      screens: project.screens.map((screen) => screen.id === activeScreenId
+        ? { ...screen, components, events: (screen.events ?? []).filter((event) => components.some((item) => item.id === event.componentId)) }
+        : screen)
     })))
   }, [components, activeProjectId, activeScreenId])
 
@@ -284,6 +360,65 @@ function App() {
     )
   }
 
+  const updateScreenEvents = (updater: (events: ScreenEvent[]) => ScreenEvent[]) => {
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      screens: project.screens.map((screen) => screen.id !== activeScreenId ? screen : ({
+        ...screen,
+        events: updater(screen.events ?? [])
+      }))
+    })))
+  }
+
+  const addLogicEvent = () => {
+    const button = logicButtons.find((item) => item.id === logicComponentId) ?? logicButtons[0]
+    if (!button) return
+    const existing = activeScreen?.events?.find((event) => event.componentId === button.id)
+    setLogicComponentId(button.id)
+    if (existing) return
+    updateScreenEvents((events) => [...events, { id: makeId('event'), componentId: button.id, blocks: [] }])
+  }
+
+  const addLogicBlock = (type: LogicBlockType, parentId?: string, branch?: 'thenBlocks' | 'elseBlocks') => {
+    if (!selectedLogicEvent) return
+    const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)?.id ?? ''
+    const nextBlock = makeLogicBlock(type, firstDestination)
+    updateScreenEvents((events) => events.map((event) => {
+      if (event.id !== selectedLogicEvent.id) return event
+      if (!parentId || !branch) return { ...event, blocks: [...event.blocks, nextBlock] }
+      const append = (blocks: LogicBlock[]): LogicBlock[] => blocks.map((block) => {
+        if (block.id === parentId) return { ...block, [branch]: [...block[branch], nextBlock] }
+        return { ...block, thenBlocks: append(block.thenBlocks), elseBlocks: append(block.elseBlocks) }
+      })
+      return { ...event, blocks: append(event.blocks) }
+    }))
+  }
+
+  const updateLogicBlock = (blockId: string, patch: Partial<LogicBlock>) => {
+    if (!selectedLogicEvent) return
+    const update = (blocks: LogicBlock[]): LogicBlock[] => blocks.map((block) => ({
+      ...block,
+      ...(block.id === blockId ? patch : {}),
+      thenBlocks: update(block.thenBlocks),
+      elseBlocks: update(block.elseBlocks)
+    }))
+    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, blocks: update(event.blocks) } : event))
+  }
+
+  const deleteLogicBlock = (blockId: string) => {
+    if (!selectedLogicEvent) return
+    const remove = (blocks: LogicBlock[]): LogicBlock[] => blocks
+      .filter((block) => block.id !== blockId)
+      .map((block) => ({ ...block, thenBlocks: remove(block.thenBlocks), elseBlocks: remove(block.elseBlocks) }))
+    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, blocks: remove(event.blocks) } : event))
+  }
+
+  const deleteLogicEvent = () => {
+    if (!selectedLogicEvent) return
+    updateScreenEvents((events) => events.filter((event) => event.id !== selectedLogicEvent.id))
+  }
+
   const navigatePreviewToScreen = (screenId: string) => {
     const destination = activeProjectRecord?.screens.find((screen) => screen.id === screenId)
     if (!destination || destination.id === activeScreenId) {
@@ -314,6 +449,50 @@ function App() {
 
   const handlePreviewComponentClick = (component: ScreenComponent) => {
     if (component.kind !== 'button') return
+    const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id)
+    if (screenEvent) {
+      const runtimeVariables: Record<string, string> = { ...(activeProjectRecord?.variables ?? {}) }
+      let variablesChanged = false
+      let notice = ''
+      const matchesCondition = (block: LogicBlock) => {
+        const actual = runtimeVariables[block.conditionVariable] ?? ''
+        if (block.conditionOperator === 'equals') return actual === block.conditionValue
+        if (block.conditionOperator === 'not-equals') return actual !== block.conditionValue
+        if (block.conditionOperator === 'contains') return actual.includes(block.conditionValue)
+        if (block.conditionOperator === 'is-empty') return actual.trim().length === 0
+        return actual.trim().length > 0
+      }
+      const runBlocks = (blocks: LogicBlock[]): boolean => {
+        for (const block of blocks) {
+          if (block.type === 'message') notice = block.message.trim() || 'Button clicked!'
+          if (block.type === 'set-variable') {
+            const name = block.variableName.trim()
+            if (name) {
+              runtimeVariables[name] = block.value
+              variablesChanged = true
+              notice = 'Set ' + name + ' = ' + block.value
+            }
+          }
+          if (block.type === 'if') {
+            if (runBlocks(matchesCondition(block) ? block.thenBlocks : block.elseBlocks)) return true
+          }
+          if (block.type === 'navigate') {
+            if (block.targetScreenId) navigatePreviewToScreen(block.targetScreenId)
+            else setPreviewNotice('Choose a destination screen in the Logic tab.')
+            return true
+          }
+        }
+        return false
+      }
+      const navigated = runBlocks(screenEvent.blocks)
+      if (variablesChanged && activeProjectRecord) {
+        setProjects((items) => items.map((project) => project.id === activeProjectRecord.id
+          ? { ...project, variables: runtimeVariables, updatedAt: new Date().toISOString() }
+          : project))
+      }
+      if (!navigated && notice) setPreviewNotice(notice)
+      return
+    }
     if (component.onClickAction === 'navigate') {
       if (!component.targetScreenId) {
         setPreviewNotice('Choose a destination screen in the button properties.')
@@ -406,7 +585,7 @@ function App() {
       setImportError('That screen name already exists in this project.')
       return
     }
-    const screen: ProjectScreen = { id: makeId('screen'), name: cleanName, components: [] }
+    const screen: ProjectScreen = { id: makeId('screen'), name: cleanName, components: [], events: [] }
     setProjects((items) => items.map((project) => project.id === activeProjectId ? { ...project, screens: [...project.screens, screen] } : project))
     setActiveScreenId(screen.id)
     setPreviewHistory([])
@@ -509,8 +688,10 @@ function App() {
         screens: source.screens.map((screen: any) => ({
           id: makeId('screen'),
           name: typeof screen.name === 'string' ? screen.name : 'MainActivity',
-          components: normalizeComponents(screen.components)
-        }))
+          components: normalizeComponents(screen.components),
+          events: normalizeEvents(screen.events)
+        })),
+        variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {}
       }
       const originalName = imported.name
       let uniqueName = originalName
@@ -593,7 +774,7 @@ function App() {
           <section className="editor-page page-enter">
             <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>{activeProjectRecord?.packageName} · {activeProjectRecord?.screens.length ?? 0} screens</p></div><div className="editor-actions"><button className="secondary-button" onClick={renameActiveProject}><Pencil size={14} /> Rename</button><button className="secondary-button" onClick={exportActiveProject}><Download size={14} /> Export</button><button className="secondary-button project-delete-action" onClick={deleteActiveProject}><Trash2 size={14} /> Delete</button></div></div>
             <div className="editor-tabs">{(['designer', 'logic', 'code'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : <Braces size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : 'Code'}</button>)}</div>
-            {view === 'designer' && activeProjectRecord && <div className="screen-manager-bar">
+            {(view === 'designer' || view === 'logic') && activeProjectRecord && <div className="screen-manager-bar">
               <div className="screen-manager-title"><span>SCREENS</span><strong>{activeScreen?.name ?? 'No screen'}</strong></div>
               <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
               <div className="screen-manager-actions"><button className="screen-add-button" onClick={() => setShowNewScreen(true)}><Plus size={14} /> New screen</button><button title="Rename screen" onClick={renameActiveScreen} disabled={!activeScreen}><Pencil size={13} /></button><button title="Delete screen" onClick={deleteActiveScreen} disabled={!activeScreen || activeProjectRecord.screens.length <= 1}><Trash2 size={13} /></button></div>
@@ -683,7 +864,57 @@ function App() {
                 </div> : <div className="empty-inspector"><div className="empty-inspector-icon"><Settings2 size={19} /></div><strong>Select a component</strong><p>Choose an element on the phone preview to edit its properties.</p></div>}
               </div>
             </div>}
-            {view === 'logic' && <div className="placeholder-workspace"><div className="placeholder-icon"><Workflow size={28} /></div><h2>Logic Builder</h2><p>Visual event blocks are coming in the next milestone.</p><div className="coming-tag">IN DEVELOPMENT</div></div>}
+            {view === 'logic' && <div className="logic-workspace">
+              <div className="logic-heading">
+                <div><div className="eyebrow"><span className="status-dot" /> VISUAL EVENT PROGRAMMING</div><h2>Logic Builder</h2><p>Connect button events to actions, variables, and conditions. Test everything in the phone preview.</p></div>
+                <div className="logic-variable-count"><Braces size={15} /><strong>{Object.keys(logicVariables).length}</strong><span>PROJECT VARIABLES</span></div>
+              </div>
+              <div className="logic-layout">
+                <aside className="logic-events-panel">
+                  <div className="logic-panel-title"><span>BUTTON EVENTS</span><span>{activeScreen?.events?.length ?? 0}</span></div>
+                  {logicButtons.length === 0 ? <div className="logic-empty">No buttons on this screen yet. Add a Button in the Designer first.</div> : <>
+                    <label className="property-field logic-source-field"><span>EVENT SOURCE</span><select value={logicButtons.some((item) => item.id === logicComponentId) ? logicComponentId : ''} onChange={(event) => setLogicComponentId(event.target.value)}>
+                      <option value="">Choose a button</option>{logicButtons.map((button) => <option key={button.id} value={button.id}>{button.text || 'Button'}</option>)}
+                    </select></label>
+                    <button className="logic-add-event" onClick={addLogicEvent}><Plus size={14} /> {activeScreen?.events?.some((event) => event.componentId === logicComponentId) ? 'Open event' : 'Create button event'}</button>
+                    <div className="logic-event-list">{logicButtons.filter((button) => activeScreen?.events?.some((event) => event.componentId === button.id)).map((button) => <button key={button.id} className={logicComponentId === button.id ? 'logic-event-item active' : 'logic-event-item'} onClick={() => setLogicComponentId(button.id)}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{activeScreen?.events?.find((event) => event.componentId === button.id)?.blocks.length ?? 0}</small></button>)}</div>
+                  </>}
+                  <div className="logic-variables">
+                    <div className="logic-panel-title"><span>PROJECT VARIABLES</span><span>{Object.keys(logicVariables).length}</span></div>
+                    {Object.entries(logicVariables).length === 0 ? <p>No variables yet. Add a Set Variable block to create one.</p> : Object.entries(logicVariables).map(([name, value]) => <div className="logic-variable-row" key={name}><code>{name}</code><span>{value}</span></div>)}
+                  </div>
+                </aside>
+                <main className="logic-editor-panel">
+                  {selectedLogicEvent ? <>
+                    <div className="logic-event-header">
+                      <div className="logic-trigger-icon"><Zap size={16} /></div>
+                      <div><span>EVENT TRIGGER</span><strong>When “{logicButtons.find((button) => button.id === logicComponentId)?.text || 'Button'}” is clicked</strong></div>
+                      <button className="logic-delete-event" onClick={deleteLogicEvent}><Trash2 size={13} /> Remove event</button>
+                    </div>
+                    <div className="logic-flow-label"><Workflow size={14} /> ACTION FLOW <span>Runs from top to bottom</span></div>
+                    {selectedLogicEvent.blocks.length === 0 && <div className="logic-empty-flow"><Blocks size={24} /><strong>Your event is empty</strong><span>Add your first block to decide what happens when this button is clicked.</span></div>}
+                    <div className="logic-block-list">
+                      {selectedLogicEvent.blocks.map((block, index) => <div className="logic-block" key={block.id}>
+                        <div className="logic-block-top"><span className={'logic-block-number ' + block.type}>{index + 1}</span><strong>{block.type === 'if' ? 'IF / ELSE CONDITION' : block.type === 'set-variable' ? 'SET VARIABLE' : block.type === 'navigate' ? 'NAVIGATE TO SCREEN' : 'SHOW MESSAGE'}</strong><button title="Delete block" onClick={() => deleteLogicBlock(block.id)}><Trash2 size={12} /></button></div>
+                        {block.type === 'message' && <label className="property-field"><span>MESSAGE TO SHOW IN PREVIEW</span><input value={block.message} onChange={(event) => updateLogicBlock(block.id, { message: event.target.value })} placeholder="Hello there!" /></label>}
+                        {block.type === 'navigate' && <label className="property-field"><span>DESTINATION SCREEN</span><select value={block.targetScreenId} onChange={(event) => updateLogicBlock(block.id, { targetScreenId: event.target.value })}><option value="">Choose a screen</option>{activeProjectRecord?.screens.filter((screen) => screen.id !== activeScreenId).map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}</select></label>}
+                        {block.type === 'set-variable' && <div className="logic-fields-two"><label className="property-field"><span>VARIABLE NAME</span><input value={block.variableName} onChange={(event) => updateLogicBlock(block.id, { variableName: event.target.value })} placeholder="score" /></label><label className="property-field"><span>VALUE</span><input value={block.value} onChange={(event) => updateLogicBlock(block.id, { value: event.target.value })} placeholder="10" /></label></div>}
+                        {block.type === 'if' && <div className="logic-condition">
+                          <div className="logic-fields-two"><label className="property-field"><span>VARIABLE</span><input value={block.conditionVariable} onChange={(event) => updateLogicBlock(block.id, { conditionVariable: event.target.value })} placeholder="score" /></label><label className="property-field"><span>RULE</span><select value={block.conditionOperator} onChange={(event) => updateLogicBlock(block.id, { conditionOperator: event.target.value as LogicConditionOperator })}><option value="equals">equals</option><option value="not-equals">does not equal</option><option value="contains">contains</option><option value="is-empty">is empty</option><option value="not-empty">is not empty</option></select></label></div>
+                          {!['is-empty', 'not-empty'].includes(block.conditionOperator) && <label className="property-field"><span>COMPARE WITH</span><input value={block.conditionValue} onChange={(event) => updateLogicBlock(block.id, { conditionValue: event.target.value })} /></label>}
+                          <div className="logic-branches">
+                            <div className="logic-branch then"><div className="logic-branch-title"><strong>THEN</strong><button onClick={() => addLogicBlock('message', block.id, 'thenBlocks')}><Plus size={11} /> Message</button><button onClick={() => addLogicBlock('set-variable', block.id, 'thenBlocks')}><Plus size={11} /> Variable</button></div>{block.thenBlocks.length ? block.thenBlocks.map((nested) => <div className="logic-nested-action" key={nested.id}><strong>{nested.type === 'set-variable' ? 'Set ' + nested.variableName : nested.type === 'navigate' ? 'Navigate' : nested.type === 'if' ? 'Nested condition' : 'Show message'}</strong>{nested.type === 'message' && <input value={nested.message} onChange={(event) => updateLogicBlock(nested.id, { message: event.target.value })} />}{nested.type === 'set-variable' && <div className="logic-fields-two"><input value={nested.variableName} onChange={(event) => updateLogicBlock(nested.id, { variableName: event.target.value })} /><input value={nested.value} onChange={(event) => updateLogicBlock(nested.id, { value: event.target.value })} /></div>}<button onClick={() => deleteLogicBlock(nested.id)}><Trash2 size={11} /></button></div>) : <p>No THEN actions yet.</p>}</div>
+                            <div className="logic-branch else"><div className="logic-branch-title"><strong>ELSE</strong><button onClick={() => addLogicBlock('message', block.id, 'elseBlocks')}><Plus size={11} /> Message</button><button onClick={() => addLogicBlock('set-variable', block.id, 'elseBlocks')}><Plus size={11} /> Variable</button></div>{block.elseBlocks.length ? block.elseBlocks.map((nested) => <div className="logic-nested-action" key={nested.id}><strong>{nested.type === 'set-variable' ? 'Set ' + nested.variableName : nested.type === 'navigate' ? 'Navigate' : nested.type === 'if' ? 'Nested condition' : 'Show message'}</strong>{nested.type === 'message' && <input value={nested.message} onChange={(event) => updateLogicBlock(nested.id, { message: event.target.value })} />}{nested.type === 'set-variable' && <div className="logic-fields-two"><input value={nested.variableName} onChange={(event) => updateLogicBlock(nested.id, { variableName: event.target.value })} /><input value={nested.value} onChange={(event) => updateLogicBlock(nested.id, { value: event.target.value })} /></div>}<button onClick={() => deleteLogicBlock(nested.id)}><Trash2 size={11} /></button></div>) : <p>No ELSE actions yet.</p>}</div>
+                          </div>
+                        </div>}
+                      </div>)}
+                    </div>
+                    <div className="logic-add-row"><select value={newLogicBlockType} onChange={(event) => setNewLogicBlockType(event.target.value as LogicBlockType)}><option value="message">Show message</option><option value="navigate">Navigate to screen</option><option value="set-variable">Set variable</option><option value="if">If / else condition</option></select><button onClick={() => addLogicBlock(newLogicBlockType)}><Plus size={14} /> Add block</button></div>
+                    <p className="logic-test-hint"><Smartphone size={13} /> Open Designer and click this button in the phone preview to run its event.</p>
+                  </> : <div className="logic-empty-flow"><Workflow size={28} /><strong>Select a button event</strong><span>Choose a button on the left, then create an event to start connecting logic blocks.</span></div>}
+                </main>
+              </div>
+            </div>}
             {view === 'code' && <div className="code-workspace"><div className="code-sidebar"><span>PROJECT FILES</span><div><FolderOpen size={14} /> app</div><div className="file-active"><Braces size={14} /> MainActivity.java</div><div><Folder size={14} /> res</div><div><Folder size={14} /> assets</div></div><div className="code-content"><div className="code-filebar"><Braces size={14} /> MainActivity.java <span>READ ONLY PREVIEW</span></div><pre><code>{`package com.example.myapp;
 
 import android.os.Bundle;
