@@ -353,7 +353,7 @@ export const parseBlockSpec = (spec: string): BlockSpecToken[] => {
 export const createBlockInstance = (definition: BlockDefinition): BlockInstance => ({
   id: makeId('block'),
   definitionId: definition.id,
-  fields: Object.fromEntries(definition.inputs.filter((item) => item.kind === 'field').map((item) => [item.id, item.defaultValue ?? ''])),
+  fields: Object.fromEntries(definition.inputs.filter((item) => item.kind === 'field' || item.kind === 'value').map((item) => [item.id, item.defaultValue ?? ''])),
   inputs: Object.fromEntries(definition.inputs.filter((item) => item.kind !== 'field').map((item) => [item.id, null])),
   nextId: null,
   x: 80,
