@@ -133,6 +133,25 @@ function App() {
     })
   }
 
+  const duplicateSelectedComponent = () => {
+    if (!selectedComponent) return
+    const clones: ScreenComponent[] = []
+    const cloneBranch = (source: ScreenComponent, parentId: string | null): ScreenComponent => {
+      const clone = { ...source, id: makeComponent(source.kind).id, parentId }
+      clones.push(clone)
+      components.filter((item) => item.parentId === source.id).forEach((child) => cloneBranch(child, clone.id))
+      return clone
+    }
+    const duplicateRoot = cloneBranch(selectedComponent, selectedComponent.parentId)
+    setComponents((items) => {
+      const index = items.findIndex((item) => item.id === selectedComponent.id)
+      const next = [...items]
+      next.splice(index + 1, 0, ...clones)
+      return next
+    })
+    setSelectedComponentId(duplicateRoot.id)
+  }
+
   const handleCanvasDrop = (event: DragEvent<HTMLDivElement>, parentId: string | null = null) => {
     event.preventDefault()
     event.stopPropagation()
@@ -303,7 +322,7 @@ function App() {
                   </>}
                   <label className="property-field"><span>BACKGROUND</span><div className="color-control"><input type="color" value={selectedComponent.background === 'transparent' ? '#ffffff' : selectedComponent.background} onChange={(event) => updateSelectedComponent({ background: event.target.value })} /><code>{selectedComponent.background}</code><button onClick={() => updateSelectedComponent({ background: 'transparent' })}>Clear</button></div></label>
                   <label className="property-field"><span>ALIGNMENT</span><select value={selectedComponent.align} onChange={(event) => updateSelectedComponent({ align: event.target.value as ScreenComponent['align'] })}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-                  <div className="property-actions"><button onClick={() => moveSelectedComponent(-1)} title="Move up"><ArrowUp size={14} /></button><button onClick={() => moveSelectedComponent(1)} title="Move down"><ArrowDown size={14} /></button><button onClick={() => { const duplicateId = makeComponent(selectedComponent.kind).id; setComponents((items) => { const index = items.findIndex((item) => item.id === selectedComponentId); const next = [...items]; next.splice(index + 1, 0, { ...selectedComponent, id: duplicateId }); return next }); setSelectedComponentId(duplicateId) }}><Copy size={14} /> Duplicate</button><button className="delete-component" onClick={deleteSelectedComponent}><Trash2 size={14} /> Delete</button></div>
+                  <div className="property-actions"><button onClick={() => moveSelectedComponent(-1)} title="Move up"><ArrowUp size={14} /></button><button onClick={() => moveSelectedComponent(1)} title="Move down"><ArrowDown size={14} /></button><button onClick={duplicateSelectedComponent}><Copy size={14} /> Duplicate</button><button className="delete-component" onClick={deleteSelectedComponent}><Trash2 size={14} /> Delete</button></div>
                 </div> : <div className="empty-inspector"><div className="empty-inspector-icon"><Settings2 size={19} /></div><strong>Select a component</strong><p>Choose an element on the phone preview to edit its properties.</p></div>}
               </div>
             </div>}
