@@ -35,6 +35,7 @@ export interface BlockDefinition {
   inputs: BlockInputDefinition[]
   outputType?: BlockValueType
   typeName?: string
+  requiredComponentIds?: string[]
   previousStatement: boolean
   nextStatement: boolean
   codeTemplate: string
