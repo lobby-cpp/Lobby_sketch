@@ -20,6 +20,7 @@ export interface BlockInputDefinition {
   dataType: BlockValueType
   defaultValue?: string
   required?: boolean
+  inputOnly?: boolean
   options?: string[]
 }
 
@@ -380,7 +381,7 @@ export const normalizeProgrammingModel = (
   const paletteIds = new Set(palettes.map((item) => item.id))
   const blockDefinitions = byId(raw.blockDefinitions, defaults.blockDefinitions)
     .filter((item) => paletteIds.has(item.paletteId))
-    .map((item) => ({ ...item, inputs: Array.isArray(item.inputs) ? item.inputs : [], imports: normalizeStringArray(item.imports), dependencies: normalizeStringArray(item.dependencies) }))
+    .map((item) => ({ ...item, inputs: Array.isArray(item.inputs) ? item.inputs : [], imports: normalizeStringArray(item.imports), dependencies: normalizeStringArray(item.dependencies), requiredComponentIds: normalizeStringArray(item.requiredComponentIds) }))
   const collections = Array.isArray(raw.collections) ? raw.collections.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').map((item: any) => ({
     ...item,
     parameters: Array.isArray(item.parameters) ? item.parameters : [],
