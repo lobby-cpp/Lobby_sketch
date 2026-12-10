@@ -1,6 +1,56 @@
-export type LogicNodeType = 'event' | 'message' | 'navigate' | 'set-variable' | 'condition'
+export type LogicNodeType =
+  | 'event'
+  | 'message'
+  | 'navigate'
+  | 'set-variable'
+  | 'condition'
+  | 'set-text'
+  | 'get-text'
+  | 'set-visibility'
+  | 'set-enabled'
+
 export type LogicConditionOperator = 'equals' | 'not-equals' | 'contains' | 'is-empty' | 'not-empty'
 export type LogicEdgePort = 'next' | 'true' | 'false'
+
+export type LogicEventTrigger =
+  | 'onCreate'
+  | 'onStart'
+  | 'onRestart'
+  | 'onResume'
+  | 'onPause'
+  | 'onStop'
+  | 'onDestroy'
+  | 'onBackPressed'
+  | 'onClick'
+  | 'onLongClick'
+  | 'onTextChanged'
+  | 'onCheckedChanged'
+
+export const lifecycleTriggers: readonly LogicEventTrigger[] = [
+  'onCreate', 'onStart', 'onRestart', 'onResume', 'onPause', 'onStop', 'onDestroy', 'onBackPressed'
+]
+
+export const componentTriggers: readonly LogicEventTrigger[] = [
+  'onClick', 'onLongClick', 'onTextChanged', 'onCheckedChanged'
+]
+
+export const isLifecycleTrigger = (trigger: LogicEventTrigger): boolean =>
+  lifecycleTriggers.includes(trigger)
+
+export const logicTriggerLabels: Record<LogicEventTrigger, string> = {
+  onCreate: 'On Create',
+  onStart: 'On Start',
+  onRestart: 'On Restart',
+  onResume: 'On Resume',
+  onPause: 'On Pause',
+  onStop: 'On Stop',
+  onDestroy: 'On Destroy',
+  onBackPressed: 'On Back Pressed',
+  onClick: 'On Click',
+  onLongClick: 'On Long Click',
+  onTextChanged: 'On Text Changed',
+  onCheckedChanged: 'On Checked Changed'
+}
 
 export interface LogicNodeDefinition {
   type: LogicNodeType
@@ -11,10 +61,14 @@ export interface LogicNodeDefinition {
 }
 
 export const logicNodeRegistry: readonly LogicNodeDefinition[] = [
-  { type: 'event', label: 'Button Clicked', description: 'Starts when a button is pressed', category: 'trigger', outputs: ['next'] },
-  { type: 'message', label: 'Show Message', description: 'Display a notice in the phone preview', category: 'actions', outputs: ['next'] },
+  { type: 'event', label: 'Event Trigger', description: 'Starts this event flow', category: 'trigger', outputs: ['next'] },
+  { type: 'message', label: 'Show Message', description: 'Show a toast or preview notice', category: 'actions', outputs: ['next'] },
   { type: 'navigate', label: 'Navigate', description: 'Open another screen in the project', category: 'actions', outputs: ['next'] },
   { type: 'set-variable', label: 'Set Variable', description: 'Store a value in project data', category: 'actions', outputs: ['next'] },
+  { type: 'set-text', label: 'Set Text', description: 'Change a component label or input text', category: 'actions', outputs: ['next'] },
+  { type: 'get-text', label: 'Get Text', description: 'Read a component into a project variable', category: 'actions', outputs: ['next'] },
+  { type: 'set-visibility', label: 'Set Visibility', description: 'Show or hide a component', category: 'actions', outputs: ['next'] },
+  { type: 'set-enabled', label: 'Set Enabled', description: 'Enable or disable a component', category: 'actions', outputs: ['next'] },
   { type: 'condition', label: 'If / Else', description: 'Choose a path based on a variable', category: 'flow', outputs: ['true', 'false'] }
 ]
 
@@ -30,6 +84,7 @@ export interface LogicNode {
   conditionVariable: string
   conditionOperator: LogicConditionOperator
   conditionValue: string
+  targetComponentId: string
 }
 
 export interface LogicEdge {
@@ -42,6 +97,7 @@ export interface LogicEdge {
 export interface ScreenEvent {
   id: string
   componentId: string
+  trigger: LogicEventTrigger
   nodes: LogicNode[]
   edges: LogicEdge[]
 }
@@ -65,6 +121,7 @@ const makeId = (prefix: string) =>
 
 const nodeTypes: LogicNodeType[] = logicNodeRegistry.map((definition) => definition.type)
 const operators: LogicConditionOperator[] = ['equals', 'not-equals', 'contains', 'is-empty', 'not-empty']
+const triggers: LogicEventTrigger[] = [...lifecycleTriggers, ...componentTriggers]
 
 export const createGraphNode = (
   type: LogicNodeType,
@@ -82,12 +139,17 @@ export const createGraphNode = (
   value: 'value',
   conditionVariable: 'myVariable',
   conditionOperator: 'equals',
-  conditionValue: 'value'
+  conditionValue: 'value',
+  targetComponentId: ''
 })
 
-export const createGraphEvent = (componentId: string): ScreenEvent => ({
+export const createGraphEvent = (
+  componentId: string,
+  trigger: LogicEventTrigger = 'onClick'
+): ScreenEvent => ({
   id: makeId('event'),
   componentId,
+  trigger,
   nodes: [createGraphNode('event', 80, 110)],
   edges: []
 })
@@ -105,7 +167,8 @@ const normalizeNode = (item: any): LogicNode | null => {
     value: typeof item.value === 'string' ? item.value : 'value',
     conditionVariable: typeof item.conditionVariable === 'string' ? item.conditionVariable : 'myVariable',
     conditionOperator: operators.includes(item.conditionOperator) ? item.conditionOperator : 'equals',
-    conditionValue: typeof item.conditionValue === 'string' ? item.conditionValue : 'value'
+    conditionValue: typeof item.conditionValue === 'string' ? item.conditionValue : 'value',
+    targetComponentId: typeof item.targetComponentId === 'string' ? item.targetComponentId : ''
   }
 }
 
@@ -160,9 +223,11 @@ const migrateLegacyEvent = (componentId: string, blocks: LegacyBlock[]): Pick<Sc
 export const normalizeEvents = (items: unknown): ScreenEvent[] => {
   if (!Array.isArray(items)) return []
   return items
-    .filter((item: any) => item && typeof item.componentId === 'string')
+    .filter((item: any) => item && (typeof item.componentId === 'string' || triggers.includes(item.trigger)))
     .map((item: any) => {
       const id = typeof item.id === 'string' ? item.id : makeId('event')
+      const trigger: LogicEventTrigger = triggers.includes(item.trigger) ? item.trigger : 'onClick'
+      const componentId = typeof item.componentId === 'string' ? item.componentId : ''
       if (Array.isArray(item.nodes)) {
         const normalizedNodes: Array<LogicNode | null> = (item.nodes as unknown[]).map((rawNode: unknown) => normalizeNode(rawNode))
         const nodes: LogicNode[] = normalizedNodes.filter((node): node is LogicNode => node !== null)
@@ -178,14 +243,20 @@ export const normalizeEvents = (items: unknown): ScreenEvent[] => {
                 port: (edge.port === 'true' || edge.port === 'false' ? edge.port : 'next') as LogicEdgePort
               }))
           : []
-        return { id, componentId: item.componentId, nodes, edges }
+        return { id, componentId, trigger, nodes, edges }
       }
-      const migrated = migrateLegacyEvent(item.componentId, Array.isArray(item.blocks) ? item.blocks : [])
-      return { id, componentId: item.componentId, ...migrated }
+      const migrated = migrateLegacyEvent(componentId, Array.isArray(item.blocks) ? item.blocks : [])
+      return { id, componentId, trigger, ...migrated }
     })
 }
 
-export interface GraphExecutionResult {
+export interface GraphExecutionContext {
+  componentText?: Record<string, string>
+  componentVisibility?: Record<string, boolean>
+  componentEnabled?: Record<string, boolean>
+}
+
+export interface GraphExecutionResult extends GraphExecutionContext {
   variables: Record<string, string>
   variablesChanged: boolean
   notice: string
@@ -245,9 +316,13 @@ export const arrangeGraphNodes = (event: ScreenEvent): LogicNode[] => {
 
 export const executeGraph = (
   event: ScreenEvent,
-  initialVariables: Record<string, string>
+  initialVariables: Record<string, string>,
+  initialComponentState: GraphExecutionContext = {}
 ): GraphExecutionResult => {
   const variables = { ...initialVariables }
+  const componentText = { ...(initialComponentState.componentText ?? {}) }
+  const componentVisibility = { ...(initialComponentState.componentVisibility ?? {}) }
+  const componentEnabled = { ...(initialComponentState.componentEnabled ?? {}) }
   const nodes = new Map(event.nodes.map((node) => [node.id, node]))
   const outgoing = new Map<string, LogicEdge[]>()
   for (const edge of event.edges) outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
@@ -272,6 +347,18 @@ export const executeGraph = (
         variablesChanged = true
         notice = 'Set ' + name + ' = ' + current.value
       }
+    } else if (current.type === 'set-text') {
+      if (current.targetComponentId) componentText[current.targetComponentId] = current.value
+    } else if (current.type === 'get-text') {
+      const name = current.variableName.trim()
+      if (name && current.targetComponentId) {
+        variables[name] = componentText[current.targetComponentId] ?? ''
+        variablesChanged = true
+      }
+    } else if (current.type === 'set-visibility') {
+      if (current.targetComponentId) componentVisibility[current.targetComponentId] = current.value !== 'gone'
+    } else if (current.type === 'set-enabled') {
+      if (current.targetComponentId) componentEnabled[current.targetComponentId] = current.value !== 'false'
     } else if (current.type === 'condition') {
       nextPort = readCondition(current, variables) ? 'true' : 'false'
     } else if (current.type === 'navigate') {
@@ -285,5 +372,14 @@ export const executeGraph = (
   }
 
   if (steps >= 200) notice = 'Logic stopped after reaching the 200-step safety limit.'
-  return { variables, variablesChanged, notice, navigateTo, steps }
+  return {
+    variables,
+    variablesChanged,
+    notice,
+    navigateTo,
+    steps,
+    componentText,
+    componentVisibility,
+    componentEnabled
+  }
 }
