@@ -167,3 +167,11 @@
 .ps-workspace-block.event{border-radius:6px;border:1px dashed #fff8}
 .ps-workspace-sidebar>.ps-empty-note{padding:8px 3px;font-size:7px}
 @media(max-width:900px){.ps-workspace-sidebar{max-height:none}.ps-workspace-block-browser{max-height:340px}.ps-workspace-palette-list{max-height:180px}}
+
+.ps-heading-actions-row{display:flex;align-items:center;gap:7px}
+.ps-instance-input textarea{width:100%;min-width:0;border:1px solid #3a3b49;border-radius:4px;background:#13141b;color:#dddbe5;padding:6px 7px;font-size:8px;resize:vertical}
+.generated-program-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:7px 9px;border:1px solid #3b354b;border-radius:6px;background:#201d29;max-width:760px}
+.generated-program-status strong{font-size:8px;color:#d5c8f6}
+.generated-program-status span{font-size:8px;color:#9492a4}
+.generated-program-status button{display:inline-flex;align-items:center;gap:3px;margin-left:auto;border:0;background:transparent;color:#c6b3fa;font-size:8px;cursor:pointer}
+@media(max-width:900px){.ps-heading-actions-row{flex-wrap:wrap}}
