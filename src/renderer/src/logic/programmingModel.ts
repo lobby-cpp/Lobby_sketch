@@ -599,9 +599,9 @@ export const resolveComponentRequirements = (
     if (!definition) continue
     definition.imports.forEach((item) => imports.add(item))
     definition.dependencies.forEach((item) => dependencies.add(item))
-    for (const javaType of [definition.variableTypeName, definition.typeClass]) {
-      const rawType = javaType.split('<')[0].trim()
-      if (rawType.includes('.') && !rawType.startsWith('java.lang.')) imports.add(rawType)
+    const rawVariableType = definition.variableTypeName.split('<')[0].trim()
+    if (/^[a-z][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+$/.test(rawVariableType) && !rawVariableType.startsWith('java.lang.')) {
+      imports.add(rawVariableType)
     }
     const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass, ...instance.configuration }
     const positional = [values.instanceName, values.variableTypeName, values.typeName, values.buildClass, ...Object.values(instance.configuration)]
