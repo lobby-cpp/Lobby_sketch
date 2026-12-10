@@ -172,6 +172,8 @@ function App() {
   const [connectionPort, setConnectionPort] = useState<LogicEdgePort>('next')
   const [connectionTarget, setConnectionTarget] = useState('')
   const [draggingGraphNode, setDraggingGraphNode] = useState<{ id: string; offsetX: number; offsetY: number } | null>(null)
+  const [pendingGraphConnection, setPendingGraphConnection] = useState<{ fromId: string; port: LogicEdgePort; x: number; y: number } | null>(null)
+  const [graphZoom, setGraphZoom] = useState(1)
   const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
@@ -378,23 +380,60 @@ function App() {
 
   const startGraphNodeDrag = (event: ReactMouseEvent<HTMLDivElement>, node: LogicNode) => {
     const canvas = event.currentTarget.closest('.graph-canvas') as HTMLDivElement | null
-    if (!canvas) return
+    if (!canvas || pendingGraphConnection) return
     const bounds = canvas.getBoundingClientRect()
+    const pointerX = (event.clientX - bounds.left) / graphZoom
+    const pointerY = (event.clientY - bounds.top) / graphZoom
     setSelectedLogicNodeId(node.id)
-    setDraggingGraphNode({ id: node.id, offsetX: event.clientX - bounds.left - node.x, offsetY: event.clientY - bounds.top - node.y })
+    setDraggingGraphNode({ id: node.id, offsetX: pointerX - node.x, offsetY: pointerY - node.y })
     event.preventDefault()
   }
 
+  const startGraphConnection = (event: ReactMouseEvent<HTMLButtonElement>, node: LogicNode, port: LogicEdgePort) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const canvas = event.currentTarget.closest('.graph-canvas') as HTMLDivElement | null
+    if (!canvas) return
+    const bounds = canvas.getBoundingClientRect()
+    setSelectedLogicNodeId(node.id)
+    setConnectionPort(port)
+    setPendingGraphConnection({
+      fromId: node.id,
+      port,
+      x: (event.clientX - bounds.left) / graphZoom,
+      y: (event.clientY - bounds.top) / graphZoom
+    })
+    setDraggingGraphNode(null)
+  }
+
+  const completeGraphConnection = (event: ReactMouseEvent<HTMLButtonElement>, targetNode: LogicNode) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (!pendingGraphConnection || pendingGraphConnection.fromId === targetNode.id) return
+    connectLogicNodes(pendingGraphConnection.fromId, targetNode.id, pendingGraphConnection.port)
+    setPendingGraphConnection(null)
+  }
+
   const handleGraphMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!draggingGraphNode || !selectedLogicEvent) return
+    if (!selectedLogicEvent) return
     const bounds = event.currentTarget.getBoundingClientRect()
+    const pointerX = (event.clientX - bounds.left) / graphZoom
+    const pointerY = (event.clientY - bounds.top) / graphZoom
+    if (pendingGraphConnection) {
+      setPendingGraphConnection((current) => current ? { ...current, x: pointerX, y: pointerY } : null)
+      return
+    }
+    if (!draggingGraphNode) return
     updateLogicNode(draggingGraphNode.id, {
-      x: Math.max(16, event.clientX - bounds.left - draggingGraphNode.offsetX),
-      y: Math.max(16, event.clientY - bounds.top - draggingGraphNode.offsetY)
+      x: Math.max(16, pointerX - draggingGraphNode.offsetX),
+      y: Math.max(16, pointerY - draggingGraphNode.offsetY)
     })
   }
 
-  const handleGraphMouseUp = () => setDraggingGraphNode(null)
+  const handleGraphMouseUp = () => {
+    setDraggingGraphNode(null)
+    setPendingGraphConnection(null)
+  }
 
   const navigatePreviewToScreen = (screenId: string) => {
     const destination = activeProjectRecord?.screens.find((screen) => screen.id === screenId)
@@ -824,21 +863,29 @@ function App() {
                   </div>
                 </aside>
                 <main className="graph-canvas-panel">
-                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Select a node, then connect it from the inspector.</span><button onClick={() => { if (selectedLogicEvent) setSelectedLogicNodeId(selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''); setConnectionPort('next') }}><Zap size={12} /> Start node</button></div></div>
+                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Drag an output port onto another node's input.</span><button className="graph-zoom-button" title="Zoom out" onClick={() => setGraphZoom((zoom) => Math.max(0.5, Number((zoom - 0.1).toFixed(1))))}><span>−</span></button><strong className="graph-zoom-value">{Math.round(graphZoom * 100)}%</strong><button className="graph-zoom-button" title="Zoom in" onClick={() => setGraphZoom((zoom) => Math.min(1.5, Number((zoom + 0.1).toFixed(1))))}><span>+</span></button><button className="graph-zoom-button" title="Reset zoom" onClick={() => setGraphZoom(1)}>Reset</button><button onClick={() => { if (selectedLogicEvent) setSelectedLogicNodeId(selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''); setConnectionPort('next') }}><Zap size={12} /> Start node</button></div></div>
                   {selectedLogicEvent ? <div className="graph-canvas-scroll">
-                    <div className="graph-canvas" onMouseMove={handleGraphMouseMove} onMouseUp={handleGraphMouseUp} onMouseLeave={handleGraphMouseUp}>
+                    <div className="graph-canvas" style={{ zoom: graphZoom }} onMouseMove={handleGraphMouseMove} onMouseUp={handleGraphMouseUp} onMouseLeave={handleGraphMouseUp}>
                       <svg className="graph-wires" width="1900" height="1200" aria-hidden="true">
                         {selectedLogicEvent.edges.map((edge) => {
                           const from = selectedLogicEvent.nodes.find((node) => node.id === edge.from)
                           const to = selectedLogicEvent.nodes.find((node) => node.id === edge.to)
                           if (!from || !to) return null
-                          const startY = from.y + (from.type === 'condition' ? (edge.port === 'true' ? 64 : 94) : 78)
+                          const startY = from.y + (from.type === 'condition' ? (edge.port === 'true' ? 121 : 139) : 121)
                           const startX = from.x + 224
                           const endX = to.x
                           const endY = to.y + 48
                           const curve = Math.max(45, (endX - startX) / 2)
                           return <g key={edge.id}><path className={'graph-wire ' + edge.port} d={`M ${startX} ${startY} C ${startX + curve} ${startY}, ${endX - curve} ${endY}, ${endX} ${endY}`} /><text className="graph-wire-label" x={(startX + endX) / 2} y={(startY + endY) / 2 - 7}>{edge.port === 'true' ? 'TRUE' : edge.port === 'false' ? 'FALSE' : ''}</text></g>
                         })}
+                        {pendingGraphConnection && (() => {
+                          const source = selectedLogicEvent.nodes.find((node) => node.id === pendingGraphConnection.fromId)
+                          if (!source) return null
+                          const startX = source.x + 224
+                          const startY = source.y + (source.type === 'condition' ? (pendingGraphConnection.port === 'true' ? 121 : 139) : 121)
+                          const curve = Math.max(45, (pendingGraphConnection.x - startX) / 2)
+                          return <path className={'graph-wire pending ' + pendingGraphConnection.port} d={`M ${startX} ${startY} C ${startX + curve} ${startY}, ${pendingGraphConnection.x - curve} ${pendingGraphConnection.y}, ${pendingGraphConnection.x} ${pendingGraphConnection.y}`} />
+                        })()}
                       </svg>
                       {selectedLogicEvent.nodes.map((node) => <article key={node.id} className={selectedLogicNode?.id === node.id ? 'graph-node selected' : 'graph-node'} style={{ left: node.x, top: node.y }} onClick={() => { setSelectedLogicNodeId(node.id); setConnectionPort(node.type === 'condition' ? 'true' : 'next') }}>
                         <div className={'graph-node-header ' + node.type} onMouseDown={(event) => startGraphNodeDrag(event, node)}>
@@ -846,6 +893,7 @@ function App() {
                           <strong>{logicNodeRegistry.find((definition) => definition.type === node.type)?.label.toUpperCase() ?? 'LOGIC NODE'}</strong>
                           {node.type !== 'event' && <button title="Delete node" onClick={(event) => { event.stopPropagation(); deleteLogicNode(node.id) }}><X size={12} /></button>}
                         </div>
+                        {node.type !== 'event' && <button className="graph-input-port" title="Connect incoming wire" onMouseUp={(event) => completeGraphConnection(event, node)} />}
                         <div className="graph-node-body">
                           {node.type === 'event' && <><strong>{logicButtons.find((button) => button.id === logicComponentId)?.text || 'Button'}</strong><span>Starts this event flow</span></>}
                           {node.type === 'message' && <><span>Show preview notice</span><strong>{node.message || 'Hello there!'}</strong></>}
@@ -853,9 +901,11 @@ function App() {
                           {node.type === 'set-variable' && <><span>Variable</span><strong>{node.variableName} = {node.value}</strong></>}
                           {node.type === 'condition' && <><span>Check variable</span><strong>{node.conditionVariable} {node.conditionOperator.replace('-', ' ')} {['is-empty', 'not-empty'].includes(node.conditionOperator) ? '' : node.conditionValue}</strong><small>TRUE / FALSE outputs</small></>}
                         </div>
-                        <div className={'graph-node-ports ' + (node.type === 'condition' ? 'branches' : '')}><span>{node.type === 'condition' ? 'TRUE' : 'OUTPUT'}</span>{node.type === 'condition' && <span>FALSE</span>}</div>
+                        <div className={'graph-node-ports ' + (node.type === 'condition' ? 'branches' : '')}>
+                          {(logicNodeRegistry.find((definition) => definition.type === node.type)?.outputs ?? []).map((port) => <button key={port} className={'graph-output-port ' + port} title={'Drag to connect ' + port.toUpperCase()} onMouseDown={(event) => startGraphConnection(event, node, port)}>{port === 'next' ? 'OUTPUT' : port.toUpperCase()}</button>)}
+                        </div>
                       </article>)}
-                      {selectedLogicEvent.nodes.length === 1 && <div className="graph-canvas-empty"><Workflow size={25} /><strong>Your graph starts here</strong><span>Add nodes from the palette, then connect them using the inspector.</span></div>}
+                      {selectedLogicEvent.nodes.length === 1 && <div className="graph-canvas-empty"><Workflow size={25} /><strong>Your graph starts here</strong><span>Add nodes from the palette, then drag an output port onto a node's input.</span></div>}
                     </div>
                   </div> : <div className="graph-no-event"><Workflow size={30} /><strong>Create or select a button event</strong><span>The node canvas will appear here once an event is selected.</span></div>}
                   <div className="graph-canvas-footer"><span><span className="status-dot" /> Saved automatically</span><span>{selectedLogicEvent?.nodes.length ?? 0} nodes · {selectedLogicEvent?.edges.length ?? 0} connections</span></div>
