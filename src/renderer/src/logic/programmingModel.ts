@@ -572,6 +572,7 @@ const applyTemplate = applyCodeTemplate
 export const compileEventTemplate = (definition: EventDefinition, body: string, owner = 'this'): string => {
   let template = definition.codeTemplate
   if (template.includes('{{owner}}')) template = template.replaceAll('{{owner}}', owner)
+  template = template.replaceAll('###', owner)
   if (template.includes('{{body}}')) return template.replaceAll('{{body}}', body)
   return template.replace(/%S|%s/, body)
 }
@@ -605,7 +606,7 @@ export const resolveComponentRequirements = (
     }
     const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass, ...instance.configuration }
     const positional = [values.instanceName, values.variableTypeName, values.typeName, values.buildClass, ...Object.values(instance.configuration)]
-    if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values, positional))
+    if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values, positional).replaceAll('###', values.instanceName))
     if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values, positional).replaceAll('###', values.instanceName))
     if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values, positional).replaceAll('###', values.instanceName))
     if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values, positional).replaceAll('###', values.instanceName))
