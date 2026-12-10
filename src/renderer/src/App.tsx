@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react'
 import { arrangeGraphNodes, createGraphEvent, createGraphNode, executeGraph, logicNodeRegistry, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
@@ -491,7 +491,7 @@ function App() {
 
   const handleGraphViewportMouseUp = () => setPanningGraph(null)
 
-  const handleGraphViewportScroll = (event: React.UIEvent<HTMLDivElement>) => {
+  const handleGraphViewportScroll = (event: UIEvent<HTMLDivElement>) => {
     setGraphViewport({
       left: event.currentTarget.scrollLeft / graphZoom,
       top: event.currentTarget.scrollTop / graphZoom,
@@ -1042,8 +1042,8 @@ function App() {
                   </div>
                 </aside>
                 <main className="graph-canvas-panel">
-                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Drag an output port onto another node's input.</span><button className="graph-zoom-button" title="Zoom out" onClick={() => setGraphZoom((zoom) => Math.max(0.5, Number((zoom - 0.1).toFixed(1))))}><span>−</span></button><strong className="graph-zoom-value">{Math.round(graphZoom * 100)}%</strong><button className="graph-zoom-button" title="Zoom in" onClick={() => setGraphZoom((zoom) => Math.min(1.5, Number((zoom + 0.1).toFixed(1))))}><span>+</span></button><button className="graph-zoom-button" title="Reset zoom" onClick={() => setGraphZoom(1)}>Reset</button><button onClick={() => { if (selectedLogicEvent) setSelectedLogicNodeId(selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''); setConnectionPort('next') }}><Zap size={12} /> Start node</button></div></div>
-                  {selectedLogicEvent ? <div className="graph-canvas-scroll">
+                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Shift+click to multi-select · Space+drag to pan</span><button className="graph-tool-button" title="Copy selected nodes (Ctrl+C)" disabled={selectedGraphNodeCount === 0} onClick={copySelectedGraphNodes}><Copy size={12} /> Copy</button><button className="graph-tool-button" title="Paste nodes (Ctrl+V)" disabled={!graphClipboard} onClick={pasteGraphNodes}><FilePlus2 size={12} /> Paste</button><button className="graph-tool-button" title="Arrange nodes automatically" disabled={!selectedLogicEvent || selectedLogicEvent.nodes.length < 2} onClick={arrangeCurrentGraph}><WandSparkles size={12} /> Arrange</button><button className="graph-zoom-button" title="Zoom out" onClick={() => setGraphZoom((zoom) => Math.max(0.5, Number((zoom - 0.1).toFixed(1))))}><span>−</span></button><strong className="graph-zoom-value">{Math.round(graphZoom * 100)}%</strong><button className="graph-zoom-button" title="Zoom in" onClick={() => setGraphZoom((zoom) => Math.min(1.5, Number((zoom + 0.1).toFixed(1))))}><span>+</span></button><button className="graph-zoom-button" title="Reset zoom" onClick={() => setGraphZoom(1)}>Reset</button><button onClick={() => { if (selectedLogicEvent) { const triggerId = selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''; setSelectedLogicNodeId(triggerId); setSelectedLogicNodeIds(triggerId ? [triggerId] : []) }; setConnectionPort('next') }}><Zap size={12} /> Start node</button></div></div>
+                  {selectedLogicEvent ? <><div ref={graphScrollRef} className={panningGraph ? 'graph-canvas-scroll is-panning' : 'graph-canvas-scroll'} onMouseDown={handleGraphViewportMouseDown} onMouseMove={handleGraphViewportMouseMove} onMouseUp={handleGraphViewportMouseUp} onMouseLeave={handleGraphViewportMouseUp} onScroll={handleGraphViewportScroll}>
                     <div className="graph-canvas" style={{ zoom: graphZoom }} onMouseMove={handleGraphMouseMove} onMouseUp={handleGraphMouseUp} onMouseLeave={handleGraphMouseUp}>
                       <svg className="graph-wires" width="1900" height="1200" aria-hidden="true">
                         {selectedLogicEvent.edges.map((edge) => {
@@ -1066,7 +1066,7 @@ function App() {
                           return <path className={'graph-wire pending ' + pendingGraphConnection.port} d={`M ${startX} ${startY} C ${startX + curve} ${startY}, ${pendingGraphConnection.x - curve} ${pendingGraphConnection.y}, ${pendingGraphConnection.x} ${pendingGraphConnection.y}`} />
                         })()}
                       </svg>
-                      {selectedLogicEvent.nodes.map((node) => <article key={node.id} className={selectedLogicNode?.id === node.id ? 'graph-node selected' : 'graph-node'} style={{ left: node.x, top: node.y }} onClick={() => { setSelectedLogicNodeId(node.id); setConnectionPort(node.type === 'condition' ? 'true' : 'next') }}>
+                      {selectedLogicEvent.nodes.map((node) => <article key={node.id} className={selectedLogicNodeIds.includes(node.id) ? 'graph-node selected' : 'graph-node'} style={{ left: node.x, top: node.y }} onClick={(event) => { selectGraphNode(node.id, event.shiftKey); setConnectionPort(node.type === 'condition' ? 'true' : 'next') }}>
                         <div className={'graph-node-header ' + node.type} onMouseDown={(event) => startGraphNodeDrag(event, node)}>
                           <span className="graph-node-symbol">{node.type === 'event' ? <Zap size={13} /> : node.type === 'message' ? <MousePointerClick size={13} /> : node.type === 'navigate' ? <Smartphone size={13} /> : node.type === 'set-variable' ? <Braces size={13} /> : <Workflow size={13} />}</span>
                           <strong>{logicNodeRegistry.find((definition) => definition.type === node.type)?.label.toUpperCase() ?? 'LOGIC NODE'}</strong>
@@ -1086,7 +1086,18 @@ function App() {
                       </article>)}
                       {selectedLogicEvent.nodes.length === 1 && <div className="graph-canvas-empty"><Workflow size={25} /><strong>Your graph starts here</strong><span>Add nodes from the palette, then drag an output port onto a node's input.</span></div>}
                     </div>
-                  </div> : <div className="graph-no-event"><Workflow size={30} /><strong>Create or select a button event</strong><span>The node canvas will appear here once an event is selected.</span></div>}
+                  </div><div className="graph-minimap">
+                    <div className="graph-minimap-title">MINIMAP <span>{selectedLogicEvent.nodes.length} NODES</span></div>
+                    <svg viewBox="0 0 1900 1200" role="button" aria-label="Click minimap to navigate the graph" onClick={handleMinimapClick}>
+                      {selectedLogicEvent.edges.map((edge) => {
+                        const from = selectedLogicEvent.nodes.find((node) => node.id === edge.from)
+                        const to = selectedLogicEvent.nodes.find((node) => node.id === edge.to)
+                        return from && to ? <line key={edge.id} className={'graph-minimap-edge ' + edge.port} x1={from.x + 112} y1={from.y + 70} x2={to.x + 112} y2={to.y + 70} /> : null
+                      })}
+                      {selectedLogicEvent.nodes.map((node) => <rect key={node.id} className={'graph-minimap-node ' + node.type + (selectedLogicNodeIds.includes(node.id) ? ' selected' : '')} x={node.x} y={node.y} width="224" height="140" rx="12" />)}
+                      <rect className="graph-minimap-viewport" x={graphViewport.left} y={graphViewport.top} width={graphViewport.width} height={graphViewport.height} />
+                    </svg>
+                  </div></> : <div className="graph-no-event"><Workflow size={30} /><strong>Create or select a button event</strong><span>The node canvas will appear here once an event is selected.</span></div>}
                   <div className="graph-canvas-footer"><span><span className="status-dot" /> Saved automatically</span><span>{selectedLogicEvent?.nodes.length ?? 0} nodes · {selectedLogicEvent?.edges.length ?? 0} connections</span></div>
                 </main>
                 <aside className="graph-inspector">
