@@ -543,6 +543,11 @@ export const applyCodeTemplate = (
       ? positionalValues[index]
       : placeholder
   })
+  let sequentialIndex = 0
+  result = result.replace(/%s/g, (placeholder) => {
+    if (sequentialIndex >= positionalValues.length) return placeholder
+    return positionalValues[sequentialIndex++]
+  })
   return result
 }
 
@@ -578,6 +583,10 @@ export const resolveComponentRequirements = (
     if (!definition) continue
     definition.imports.forEach((item) => imports.add(item))
     definition.dependencies.forEach((item) => dependencies.add(item))
+    for (const javaType of [definition.variableTypeName, definition.typeClass]) {
+      const rawType = javaType.split('<')[0].trim()
+      if (rawType.includes('.') && !rawType.startsWith('java.lang.')) imports.add(rawType)
+    }
     const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass, ...instance.configuration }
     const positional = [values.instanceName, values.variableTypeName, values.typeName, values.buildClass, ...Object.values(instance.configuration)]
     if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values, positional))
