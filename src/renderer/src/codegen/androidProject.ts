@@ -587,8 +587,8 @@ const activitySource = (
     if (!component || !viewId) continue
 
     if (trigger === 'onClick') {
-      const local = (component.kind === 'button' ? 'myButton_' : 'myView_') + safeResourceName(event.id)
-      const viewType = component.kind === 'button' ? 'Button' : 'View'
+      const local = (component.kind === 'button' || component.kind === 'materialButton' ? 'myButton_' : 'myView_') + safeResourceName(event.id)
+      const viewType = component.kind === 'button' || component.kind === 'materialButton' ? 'Button' : 'View'
       componentBindings.push(
         '        // 1. Find the view after setContentView',
         '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
@@ -612,6 +612,143 @@ const activitySource = (
         '                ' + methodName + '();',
         '                return true;',
         '            }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTextChanged' && component.kind === 'autoComplete') {
+      const local = 'autoText_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        AutoCompleteTextView ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.addTextChangedListener(new TextWatcher() {',
+        '            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }',
+        '            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { ' + methodName + '(); }',
+        '            @Override public void afterTextChanged(Editable editable) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onItemClick' && ['listView', 'gridView', 'autoComplete'].includes(component.kind)) {
+      const local = 'items_' + viewId + '_' + safeResourceName(event.id)
+      const viewType = component.kind === 'listView' ? 'ListView' : component.kind === 'gridView' ? 'GridView' : 'AutoCompleteTextView'
+      componentBindings.push(
+        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnItemClickListener(new AdapterView.OnItemClickListener() {',
+        '            @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {',
+        '                ' + methodName + '();',
+        '            }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onItemSelected' && ['spinner', 'listView', 'gridView'].includes(component.kind)) {
+      const local = 'selected_' + viewId + '_' + safeResourceName(event.id)
+      const viewType = component.kind === 'spinner' ? 'Spinner' : component.kind === 'listView' ? 'ListView' : 'GridView'
+      componentBindings.push(
+        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {',
+        '            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { ' + methodName + '(); }',
+        '            @Override public void onNothingSelected(AdapterView<?> parent) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onProgressChanged' && component.kind === 'seekbar') {
+      const local = 'seek_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        SeekBar ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {',
+        '            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { if (fromUser) ' + methodName + '(); }',
+        '            @Override public void onStartTrackingTouch(SeekBar seekBar) { }',
+        '            @Override public void onStopTrackingTouch(SeekBar seekBar) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onRatingChanged' && component.kind === 'rating') {
+      const local = 'rating_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        RatingBar ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnRatingBarChangeListener(new RatingBar.OnRatingBarChangeListener() {',
+        '            @Override public void onRatingChanged(RatingBar ratingBar, float rating, boolean fromUser) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onDateChanged' && component.kind === 'calendar') {
+      const local = 'calendar_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        CalendarView ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnDateChangeListener(new CalendarView.OnDateChangeListener() {',
+        '            @Override public void onSelectedDayChange(CalendarView view, int year, int month, int dayOfMonth) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTimeChanged' && component.kind === 'timePicker') {
+      const local = 'time_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        TimePicker ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnTimeChangedListener(new TimePicker.OnTimeChangedListener() {',
+        '            @Override public void onTimeChanged(TimePicker view, int hourOfDay, int minute) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onRefresh' && component.kind === 'swipeRefresh') {
+      const local = 'refresh_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        androidx.swiperefreshlayout.widget.SwipeRefreshLayout ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnRefreshListener(new androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener() {',
+        '            @Override public void onRefresh() { ' + methodName + '(); ' + local + '.setRefreshing(false); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTabSelected' && component.kind === 'tabLayout') {
+      const local = 'tabs_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        com.google.android.material.tabs.TabLayout ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {',
+        '            @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) { ' + methodName + '(); }',
+        '            @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) { }',
+        '            @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTouch') {
+      const local = 'touch_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnTouchListener(new View.OnTouchListener() {',
+        '            @Override public boolean onTouch(View v, android.view.MotionEvent motionEvent) { ' + methodName + '(); return false; }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onFocusChange') {
+      const local = 'focus_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnFocusChangeListener(new View.OnFocusChangeListener() {',
+        '            @Override public void onFocusChange(View v, boolean hasFocus) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onKey') {
+      const local = 'key_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnKeyListener(new View.OnKeyListener() {',
+        '            @Override public boolean onKey(View v, int keyCode, android.view.KeyEvent keyEvent) { ' + methodName + '(); return false; }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onHover') {
+      const local = 'hover_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnHoverListener(new View.OnHoverListener() {',
+        '            @Override public boolean onHover(View v, android.view.MotionEvent motionEvent) { ' + methodName + '(); return false; }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onScrollChange') {
+      const local = 'scroll_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnScrollChangeListener(new View.OnScrollChangeListener() {',
+        '            @Override public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) { ' + methodName + '(); }',
         '        });',
         ''
       )
@@ -694,7 +831,7 @@ const activitySource = (
   }
 
   const legacyButtonBindings: string[] = []
-  for (const component of components.filter((item) => item.kind === 'button')) {
+  for (const component of components.filter((item) => item.kind === 'button' || item.kind === 'materialButton')) {
     const viewId = componentIds.get(component.id)
     if (!viewId || events.some((event) => event.componentId === component.id && (event.trigger ?? 'onClick') === 'onClick')) continue
     if (component.onClickAction === 'message') {
