@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react'
-import { arrangeGraphNodes, createGraphEvent, createGraphNode, executeGraph, logicNodeRegistry, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
+import { arrangeGraphNodes, componentTriggers, createGraphEvent, createGraphNode, executeGraph, isLifecycleTrigger, lifecycleTriggers, logicNodeRegistry, logicTriggerLabels, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicEventTrigger, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
 import { createAndroidProjectZip, generateAndroidProject } from './codegen/androidProject'
 import { clearSavedAndroidSdk, restoreAndroidSdkFolder, selectAndroidSdkFolder, type AndroidSdkReport } from './sdk/androidSdk'
 import {
@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 
 type View = 'overview' | 'designer' | 'logic' | 'code' | 'sdk'
-type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer'
+type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer' | 'checkbox' | 'radio' | 'progress' | 'seekbar' | 'spinner'
 
 interface ScreenComponent {
   id: string
@@ -28,11 +28,14 @@ interface ScreenComponent {
   onClickAction?: 'none' | 'navigate' | 'message'
   targetScreenId?: string
   clickMessage?: string
+  options?: string[]
+  progress?: number
 }
 
 const componentGroups: { title: string; items: { kind: ComponentKind; label: string }[] }[] = [
   { title: 'LAYOUT', items: [{ kind: 'container', label: 'Container' }, { kind: 'row', label: 'Row' }, { kind: 'column', label: 'Column' }, { kind: 'spacer', label: 'Spacer' }] },
-  { title: 'BASIC', items: [{ kind: 'text', label: 'Text' }, { kind: 'button', label: 'Button' }, { kind: 'input', label: 'Input' }, { kind: 'image', label: 'Image' }, { kind: 'switch', label: 'Switch' }] }
+  { title: 'BASIC', items: [{ kind: 'text', label: 'Text' }, { kind: 'button', label: 'Button' }, { kind: 'input', label: 'Input' }, { kind: 'image', label: 'Image' }] },
+  { title: 'CONTROLS', items: [{ kind: 'switch', label: 'Switch' }, { kind: 'checkbox', label: 'Checkbox' }, { kind: 'radio', label: 'Radio Button' }, { kind: 'spinner', label: 'Spinner' }, { kind: 'progress', label: 'Progress Bar' }, { kind: 'seekbar', label: 'Seek Bar' }] }
 ]
 
 const initialScreenComponents: ScreenComponent[] = [
@@ -51,9 +54,14 @@ const makeComponent = (kind: ComponentKind): ScreenComponent => {
     row: { text: 'Row', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
     column: { text: 'Column', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
     switch: { text: 'Enable notifications', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    spacer: { text: 'Spacer', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'center', width: '100%' }
+    spacer: { text: 'Spacer', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'center', width: '100%' },
+    checkbox: { text: 'Accept terms', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
+    radio: { text: 'Option 1', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
+    progress: { text: 'Progress', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'left', width: '100%' },
+    seekbar: { text: 'Seek value', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'left', width: '100%' },
+    spinner: { text: 'Choose an item', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' }
   }
-  return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind], parentId: null }
+  return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind], parentId: null, options: ['Option 1', 'Option 2', 'Option 3'], progress: 50 }
 }
 
 interface ProjectScreen {
@@ -82,7 +90,7 @@ const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random
 
 const normalizeComponents = (items: unknown): ScreenComponent[] => {
   if (!Array.isArray(items)) return []
-  return items.map((item: any) => ({ ...item, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '' })) as ScreenComponent[]
+  return items.map((item: any) => ({ ...item, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '', options: Array.isArray(item.options) ? item.options : ['Option 1', 'Option 2', 'Option 3'], progress: Number.isFinite(item.progress) ? Math.max(0, Math.min(100, item.progress)) : 50 })) as ScreenComponent[]
 }
 
 const makeProject = (name: string, components: ScreenComponent[] = []): LobbyProject => {
@@ -170,7 +178,13 @@ function App() {
   const [importError, setImportError] = useState('')
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
   const [previewNotice, setPreviewNotice] = useState('')
-  const [logicComponentId, setLogicComponentId] = useState<string>(() => components.find((item) => item.kind === 'button')?.id ?? '')
+  const [previewComponentText, setPreviewComponentText] = useState<Record<string, string>>({})
+  const [previewComponentVisibility, setPreviewComponentVisibility] = useState<Record<string, boolean>>({})
+  const [previewComponentEnabled, setPreviewComponentEnabled] = useState<Record<string, boolean>>({})
+  const startedPreviewScreens = useRef<Set<string>>(new Set())
+  const [logicEventId, setLogicEventId] = useState('')
+  const [newEventTrigger, setNewEventTrigger] = useState<LogicEventTrigger>('onCreate')
+  const [newEventComponentId, setNewEventComponentId] = useState('')
   const [selectedLogicNodeId, setSelectedLogicNodeId] = useState('')
   const [connectionPort, setConnectionPort] = useState<LogicEdgePort>('next')
   const [connectionTarget, setConnectionTarget] = useState('')
@@ -192,7 +206,7 @@ function App() {
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
   const logicButtons = components.filter((item) => item.kind === 'button')
-  const selectedLogicEvent = activeScreen?.events?.find((event) => event.componentId === logicComponentId) ?? null
+  const selectedLogicEvent = activeScreen?.events?.find((event) => event.id === logicEventId) ?? null
   const selectedLogicNode = selectedLogicEvent?.nodes.find((node) => node.id === selectedLogicNodeId)
     ?? selectedLogicEvent?.nodes.find((node) => node.type === 'event') ?? null
   const selectedGraphNodeCount = selectedLogicNodeIds.filter((id) => selectedLogicEvent?.nodes.some((node) => node.id === id)).length
@@ -238,7 +252,7 @@ function App() {
       ...project,
       updatedAt: new Date().toISOString(),
       screens: project.screens.map((screen) => screen.id === activeScreenId
-        ? { ...screen, components, events: (screen.events ?? []).filter((event) => components.some((item) => item.id === event.componentId)) }
+        ? { ...screen, components, events: (screen.events ?? []).filter((event) => !event.componentId || components.some((item) => item.id === event.componentId)) }
         : screen)
     })))
   }, [components, activeProjectId, activeScreenId])
