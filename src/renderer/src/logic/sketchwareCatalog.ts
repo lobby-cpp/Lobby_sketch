@@ -278,6 +278,11 @@ export const importSketchwareCatalog = (
     builtIn: true
   }))
 
+  for (const group of eventGroups) {
+    const listener = importedListenerTemplates.find((item) => item.name.toLowerCase() === group.name.toLowerCase())
+    if (listener) group.listenerTemplateId = listener.id
+  }
+
   const existingCustom = <T extends { id: string; builtIn?: boolean }>(items: T[]): T[] =>
     items.filter((item) => !item.id.startsWith('sketchware-') && !item.builtIn)
   const finalComponents = source.components === undefined
