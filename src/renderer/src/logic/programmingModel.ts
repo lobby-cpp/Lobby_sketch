@@ -37,6 +37,8 @@ export interface BlockDefinition {
   inputs: BlockInputDefinition[]
   outputType?: BlockValueType
   typeName?: string
+  sourceType?: string
+  secondarySpec?: string
   requiredComponentIds?: string[]
   previousStatement: boolean
   nextStatement: boolean
