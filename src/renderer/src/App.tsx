@@ -581,9 +581,96 @@ function App() {
     if (clonedEvents.length) updateScreenEvents((events) => [...events, ...clonedEvents])
   }
 
+  const createCustomEvent = () => {
+    const name = customEventName.trim()
+    if (!name || !activeProjectRecord) return
+    if (customEvents.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+      setImportError('A custom event with that name already exists.')
+      return
+    }
+    const definition: CustomEventDefinition = {
+      id: makeId('custom-event'),
+      name,
+      description: customEventDescription.trim(),
+      baseTrigger: customEventBaseTrigger
+    }
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project, customEvents: [...(project.customEvents ?? []), definition], updatedAt: new Date().toISOString()
+    })))
+    setNewEventTrigger('custom:' + definition.id)
+    setNewEventComponentId('')
+    setCustomEventName('')
+    setCustomEventDescription('')
+    setImportError('')
+  }
+
+  const deleteCustomEvent = (definitionId: string) => {
+    if (!window.confirm('Delete this custom event and its event flows?')) return
+    const triggerId = 'custom:' + definitionId
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project,
+      customEvents: (project.customEvents ?? []).filter((item) => item.id !== definitionId),
+      screens: project.screens.map((screen) => ({ ...screen, events: screen.events.filter((event) => event.trigger !== triggerId) }))
+    })))
+    if (selectedLogicEvent?.trigger === triggerId) {
+      setLogicEventId('')
+      setSelectedLogicNodeId('')
+      setSelectedLogicNodeIds([])
+    }
+  }
+
+  const createCustomLogicBlock = () => {
+    const name = customBlockName.trim()
+    if (!name || !activeProjectRecord) return
+    if (customBlocks.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+      setImportError('A custom block with that name already exists.')
+      return
+    }
+    const definition: CustomLogicBlockDefinition = {
+      id: makeId('custom-block'),
+      name,
+      description: 'Reusable ' + customBlockActionType.replace(/-/g, ' ') + ' block with typed inputs.',
+      actionType: customBlockActionType,
+      inputs: makeCustomBlockInputs(customBlockActionType)
+    }
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project, customBlocks: [...(project.customBlocks ?? []), definition], updatedAt: new Date().toISOString()
+    })))
+    setCustomBlockName('')
+    setImportError('')
+  }
+
+  const deleteCustomLogicBlock = (definitionId: string) => {
+    if (!window.confirm('Remove this block from My Blocks? Existing graph nodes keep their underlying action.')) return
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project, customBlocks: (project.customBlocks ?? []).filter((item) => item.id !== definitionId)
+    })))
+  }
+
+  const addCustomLogicBlock = (definition: CustomLogicBlockDefinition) => {
+    if (!selectedLogicEvent) return
+    const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)?.id ?? ''
+    const defaultComponent = components.find((item) => ['text', 'button', 'input', 'checkbox', 'switch', 'radio'].includes(item.kind))?.id ?? components[0]?.id ?? ''
+    const node = createGraphNode(definition.actionType, 360 + (selectedLogicEvent.nodes.length % 3) * 270, 90 + Math.floor(selectedLogicEvent.nodes.length / 3) * 190, firstDestination)
+    node.customBlockId = definition.id
+    for (const input of definition.inputs) {
+      const value = input.key === 'targetComponentId' ? (input.defaultValue || defaultComponent)
+        : input.key === 'targetScreenId' ? (input.defaultValue || firstDestination)
+          : input.defaultValue
+      ;(node as unknown as Record<string, string>)[input.key] = value
+    }
+    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, nodes: [...event.nodes, node] } : event))
+    setSelectedLogicNodeId(node.id)
+    setSelectedLogicNodeIds([node.id])
+  }
+
   const addLogicEvent = (trigger: LogicEventTrigger, componentId = '') => {
-    if (isLifecycleTrigger(trigger)) componentId = ''
-    if (!isLifecycleTrigger(trigger) && !componentId) {
+    const customDefinition = trigger.startsWith('custom:')
+      ? customEvents.find((item) => 'custom:' + item.id === trigger)
+      : undefined
+    const baseTrigger = customDefinition?.baseTrigger ?? trigger
+    if (isLifecycleTrigger(baseTrigger)) componentId = ''
+    if (!isLifecycleTrigger(baseTrigger) && !componentId) {
       setImportError('Choose a component for this event.')
       return
     }
@@ -1310,7 +1397,9 @@ function App() {
           events: normalizeEvents(screen.events)
         })),
         variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {},
-        customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : []
+        customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
+        customEvents: normalizeCustomEvents(source.customEvents),
+        customBlocks: normalizeCustomBlocks(source.customBlocks)
       }
       const originalName = imported.name
       let uniqueName = originalName
