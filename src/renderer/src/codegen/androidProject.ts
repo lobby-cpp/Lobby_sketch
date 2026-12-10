@@ -308,7 +308,8 @@ const activitySource = (
         '        Spinner spinner_' + viewId + ' = findViewById(R.id.' + viewId + ');',
         '        ArrayAdapter<String> adapter_' + viewId + ' = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, options_' + viewId + ');',
         '        adapter_' + viewId + '.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);',
-        '        spinner_' + viewId + '.setAdapter(adapter_' + viewId + ');'
+        '        spinner_' + viewId + '.setAdapter(adapter_' + viewId + ');',
+        ''
       )
     }
   }
@@ -333,47 +334,93 @@ const activitySource = (
     if (trigger === 'onClick') {
       componentBindings.push(
         '        View click_' + viewId + '_' + safeResourceName(event.id) + ' = findViewById(R.id.' + viewId + ');',
-        '        if (click_' + viewId + '_' + safeResourceName(event.id) + ' != null) click_' + viewId + '_' + safeResourceName(event.id) + '.setOnClickListener(v -> ' + methodName + '());'
+        '        if (click_' + viewId + '_' + safeResourceName(event.id) + ' != null) {',
+        '            click_' + viewId + '_' + safeResourceName(event.id) + '.setOnClickListener(v -> ' + methodName + '());',
+        '        }',
+        ''
       )
     } else if (trigger === 'onLongClick') {
       componentBindings.push(
         '        View long_' + viewId + '_' + safeResourceName(event.id) + ' = findViewById(R.id.' + viewId + ');',
-        '        if (long_' + viewId + '_' + safeResourceName(event.id) + ' != null) long_' + viewId + '_' + safeResourceName(event.id) + '.setOnLongClickListener(v -> { ' + methodName + '(); return true; });'
+        '        if (long_' + viewId + '_' + safeResourceName(event.id) + ' != null) {',
+        '            long_' + viewId + '_' + safeResourceName(event.id) + '.setOnLongClickListener(v -> {',
+        '                ' + methodName + '();',
+        '                return true;',
+        '            });',
+        '        }',
+        ''
       )
     } else if (trigger === 'onTextChanged' && component.kind === 'input') {
       const local = 'input_' + viewId + '_' + safeResourceName(event.id)
       componentBindings.push(
         '        EditText ' + local + ' = findViewById(R.id.' + viewId + ');',
         '        ' + local + '.addTextChangedListener(new TextWatcher() {',
-        '            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}',
-        '            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}',
-        '            @Override public void afterTextChanged(Editable editable) { ' + methodName + '(); }',
-        '        });'
+        '            @Override',
+        '            public void beforeTextChanged(CharSequence s, int start, int count, int after) {',
+        '                // No action before text changes.',
+        '            }',
+        '',
+        '            @Override',
+        '            public void onTextChanged(CharSequence s, int start, int before, int count) {',
+        '                // The final value is handled in afterTextChanged().',
+        '            }',
+        '',
+        '            @Override',
+        '            public void afterTextChanged(Editable editable) {',
+        '                ' + methodName + '();',
+        '            }',
+        '        });',
+        ''
       )
     } else if (trigger === 'onTextChanged' && component.kind === 'seekbar') {
       const local = 'seek_' + viewId + '_' + safeResourceName(event.id)
       componentBindings.push(
         '        SeekBar ' + local + ' = findViewById(R.id.' + viewId + ');',
         '        ' + local + '.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {',
-        '            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { if (fromUser) ' + methodName + '(); }',
-        '            @Override public void onStartTrackingTouch(SeekBar seekBar) {}',
-        '            @Override public void onStopTrackingTouch(SeekBar seekBar) {}',
-        '        });'
+        '            @Override',
+        '            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {',
+        '                if (fromUser) {',
+        '                    ' + methodName + '();',
+        '                }',
+        '            }',
+        '',
+        '            @Override',
+        '            public void onStartTrackingTouch(SeekBar seekBar) {',
+        '                // No action when tracking starts.',
+        '            }',
+        '',
+        '            @Override',
+        '            public void onStopTrackingTouch(SeekBar seekBar) {',
+        '                // No action when tracking stops.',
+        '            }',
+        '        });',
+        ''
       )
     } else if (trigger === 'onTextChanged' && component.kind === 'spinner') {
       const local = 'spinnerEvent_' + viewId + '_' + safeResourceName(event.id)
       componentBindings.push(
         '        Spinner ' + local + ' = findViewById(R.id.' + viewId + ');',
         '        ' + local + '.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {',
-        '            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { ' + methodName + '(); }',
-        '            @Override public void onNothingSelected(AdapterView<?> parent) {}',
-        '        });'
+        '            @Override',
+        '            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {',
+        '                ' + methodName + '();',
+        '            }',
+        '',
+        '            @Override',
+        '            public void onNothingSelected(AdapterView<?> parent) {',
+        '                // No action when the selection is cleared.',
+        '            }',
+        '        });',
+        ''
       )
     } else if (trigger === 'onCheckedChanged' && ['switch', 'checkbox', 'radio'].includes(component.kind)) {
       const local = 'check_' + viewId + '_' + safeResourceName(event.id)
       componentBindings.push(
         '        CompoundButton ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnCheckedChangeListener((buttonView, isChecked) -> ' + methodName + '());'
+        '        ' + local + '.setOnCheckedChangeListener((buttonView, isChecked) -> {',
+        '            ' + methodName + '();',
+        '        });',
+        ''
       )
     }
   }
