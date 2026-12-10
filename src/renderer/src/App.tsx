@@ -1585,7 +1585,7 @@ function App() {
                 <aside className="graph-sidebar">
                   <div className="graph-panel-heading"><span>EVENTS</span><small>{activeScreen?.events?.length ?? 0}</small></div>
                   <label className="graph-field"><span>EVENT TYPE</span><select value={newEventTrigger} onChange={(event) => setNewEventTrigger(event.target.value as LogicEventTrigger)}>
-                    <optgroup label="Activity lifecycle">{lifecycleTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger]}</option>)}</optgroup>
+                    <optgroup label="Activity lifecycle">{lifecycleTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger as keyof typeof logicTriggerLabels]}</option>)}</optgroup>
                     <optgroup label="Component events">{componentTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger as keyof typeof logicTriggerLabels]}</option>)}</optgroup>
                     {customEvents.length > 0 && <optgroup label="My custom events">{customEvents.map((definition) => <option key={definition.id} value={'custom:' + definition.id}>{definition.name}</option>)}</optgroup>}
                   </select></label>
@@ -1693,7 +1693,7 @@ function App() {
                 <aside className="graph-inspector">
                   <div className="graph-panel-heading"><span>NODE INSPECTOR</span><small>{selectedLogicNode?.type ?? 'NONE'}</small></div>
                   {selectedLogicNode ? <>
-                    <div className="graph-inspector-title"><span className={'graph-palette-icon ' + selectedLogicNode.type}>{selectedLogicNode.type === 'event' ? <Zap size={14} /> : selectedLogicNode.type === 'message' ? <MousePointerClick size={14} /> : selectedLogicNode.type === 'navigate' ? <Smartphone size={14} /> : selectedLogicNode.type === 'set-variable' ? <Braces size={14} /> : <Workflow size={14} />}</span><div><strong>{logicNodeRegistry.find((definition) => definition.type === selectedLogicNode.type)?.label ?? 'Logic Node'}</strong><small>Selected graph node</small></div></div>
+                    <div className="graph-inspector-title"><span className={'graph-palette-icon ' + selectedLogicNode.type}>{selectedLogicNode.type === 'event' ? <Zap size={14} /> : selectedLogicNode.type === 'message' ? <MousePointerClick size={14} /> : selectedLogicNode.type === 'navigate' ? <Smartphone size={14} /> : selectedLogicNode.type === 'set-variable' ? <Braces size={14} /> : <Workflow size={14} />}</span><div><strong>{selectedCustomBlock?.name ?? logicNodeRegistry.find((definition) => definition.type === selectedLogicNode.type)?.label ?? 'Logic Node'}</strong><small>{selectedCustomBlock ? 'Reusable typed block instance' : 'Selected graph node'}</small></div></div>
                     {selectedCustomBlock ? <div className="graph-custom-inputs">
                       <div className="graph-section-label">TYPED INPUTS · {selectedCustomBlock.name.toUpperCase()}</div>
                       <p>{selectedCustomBlock.description}</p>
