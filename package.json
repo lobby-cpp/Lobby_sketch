@@ -2,12 +2,11 @@
   "name": "lobbydroid",
   "version": "0.1.0",
   "private": true,
-  "description": "A modern desktop IDE for visual Android app development.",
-  "main": "out/main/index.js",
+  "description": "A browser-based visual Android app builder, with a modern Sketchware-inspired workflow.",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "preview": "electron-vite preview",
+    "dev": "vite --config vite.config.ts",
+    "build": "vite build --config vite.config.ts",
+    "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -20,8 +19,6 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.2.1",
-    "electron-vite": "^3.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.5"
   }
