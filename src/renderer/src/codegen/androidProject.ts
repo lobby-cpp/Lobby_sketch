@@ -334,6 +334,25 @@ const activitySource = (
   const programState = programming?.activities[screen.id]
   const componentRequirements = resolveComponentRequirements(programState?.componentInstances ?? [], programming?.componentDefinitions ?? [])
   const programImports = new Set<string>(componentRequirements.imports)
+  const widgetImports = new Set<string>()
+  const widgetKinds = new Set(components.map((item) => item.kind))
+  if (widgetKinds.has('autoComplete')) widgetImports.add('android.widget.AutoCompleteTextView')
+  if (widgetKinds.has('calendar')) widgetImports.add('android.widget.CalendarView')
+  if (widgetKinds.has('datePicker')) widgetImports.add('android.widget.DatePicker')
+  if (widgetKinds.has('gridView')) widgetImports.add('android.widget.GridView')
+  if (widgetKinds.has('listView')) widgetImports.add('android.widget.ListView')
+  if (widgetKinds.has('rating')) widgetImports.add('android.widget.RatingBar')
+  if (widgetKinds.has('radioGroup')) widgetImports.add('android.widget.RadioGroup')
+  if (widgetKinds.has('textClock')) widgetImports.add('android.widget.TextClock')
+  if (widgetKinds.has('timePicker')) widgetImports.add('android.widget.TimePicker')
+  if (widgetKinds.has('videoView')) widgetImports.add('android.widget.VideoView')
+  if (widgetKinds.has('recyclerView')) {
+    widgetImports.add('androidx.recyclerview.widget.RecyclerView')
+    widgetImports.add('androidx.recyclerview.widget.LinearLayoutManager')
+  }
+  if (widgetKinds.has('tabLayout')) widgetImports.add('com.google.android.material.tabs.TabLayout')
+  const helperClasses: string[] = []
+
   const programMethods: string[] = []
   const javaTypeFor = (type: BlockValueType): string => ({
     string: 'String', number: 'double', boolean: 'boolean', component: 'Object',
@@ -489,6 +508,65 @@ const activitySource = (
         ''
       )
     }
+  }
+  for (const component of components) {
+    const viewId = componentIds.get(component.id)
+    if (!viewId) continue
+    const options = (component.options?.length ? component.options : ['Option 1', 'Option 2', 'Option 3']).map(javaString).join(', ')
+    if (component.kind === 'autoComplete' || component.kind === 'listView' || component.kind === 'gridView') {
+      const local = 'items_' + viewId
+      componentBindings.push(
+        '        String[] ' + local + ' = new String[] {' + options + '};',
+        '        ArrayAdapter<String> adapter_' + viewId + ' = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, ' + local + ');',
+        '        ' + (component.kind === 'autoComplete' ? 'AutoCompleteTextView' : component.kind === 'listView' ? 'ListView' : 'GridView') + ' view_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        view_' + viewId + '.setAdapter(adapter_' + viewId + ');',
+        ''
+      )
+    } else if (component.kind === 'recyclerView') {
+      componentBindings.push(
+        '        RecyclerView recycler_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        recycler_' + viewId + '.setLayoutManager(new LinearLayoutManager(this));',
+        '        recycler_' + viewId + '.setAdapter(new LobbyStringAdapter(new String[] {' + options + '}));',
+        ''
+      )
+    } else if (component.kind === 'tabLayout') {
+      componentBindings.push(
+        '        TabLayout tabs_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        String[] tabTitles_' + viewId + ' = new String[] {' + options + '};',
+        '        for (String tabTitle : tabTitles_' + viewId + ') tabs_' + viewId + '.addTab(tabs_' + viewId + '.newTab().setText(tabTitle));',
+        ''
+      )
+    } else if (component.kind === 'webView' && /^https?:\/\//i.test(component.text.trim())) {
+      componentBindings.push(
+        '        android.webkit.WebView web_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        web_' + viewId + '.getSettings().setJavaScriptEnabled(true);',
+        '        web_' + viewId + '.loadUrl(' + javaString(component.text.trim()) + ');',
+        ''
+      )
+    } else if (component.kind === 'videoView' && /^https?:\/\//i.test(component.text.trim())) {
+      componentBindings.push(
+        '        VideoView video_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        video_' + viewId + '.setVideoURI(android.net.Uri.parse(' + javaString(component.text.trim()) + '));',
+        '        video_' + viewId + '.start();',
+        ''
+      )
+    }
+  }
+  if (widgetKinds.has('recyclerView')) {
+    helperClasses.push(
+      '    private static class LobbyStringAdapter extends RecyclerView.Adapter<LobbyStringAdapter.Holder> {',
+      '        private final String[] items;',
+      '        LobbyStringAdapter(String[] items) { this.items = items; }',
+      '        @Override public Holder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {',
+      '            TextView text = new TextView(parent.getContext());',
+      '            text.setPadding(24, 16, 24, 16);',
+      '            return new Holder(text);',
+      '        }',
+      '        @Override public void onBindViewHolder(Holder holder, int position) { ((TextView) holder.itemView).setText(items[position]); }',
+      '        @Override public int getItemCount() { return items.length; }',
+      '        static class Holder extends RecyclerView.ViewHolder { Holder(View itemView) { super(itemView); } }',
+      '    }'
+    )
   }
 
   for (const event of events) {
@@ -657,6 +735,17 @@ const activitySource = (
     'import android.text.TextWatcher;',
     'import android.view.View;',
     'import android.widget.AdapterView;',
+    'import android.widget.AutoCompleteTextView;',
+    'import android.widget.CalendarView;',
+    'import android.widget.DatePicker;',
+    'import android.widget.GridView;',
+    'import android.widget.ListView;',
+    'import android.widget.RatingBar;',
+    'import android.widget.RadioGroup;',
+    'import android.widget.TextClock;',
+    'import android.widget.TimePicker;',
+    'import android.widget.VideoView;',
+
     'import android.widget.ArrayAdapter;',
     'import android.widget.Button;',
     'import android.widget.CompoundButton;',
@@ -665,6 +754,7 @@ const activitySource = (
     'import android.widget.Spinner;',
     'import android.widget.TextView;',
     'import android.widget.Toast;',
+    ...[...widgetImports].sort().map((item) => 'import ' + item + ';'),
     ...[...programImports].filter((item) => item && !['android.widget.Toast', 'android.view.View'].includes(item)).sort().map((item) => 'import ' + item + ';'),
     '',
     'public class ' + className + ' extends AppCompatActivity {',
@@ -706,7 +796,7 @@ const activitySource = (
     source.push('        super.onBackPressed();', '    }')
   }
 
-  if (eventMethods.length > 0 || programMethods.length > 0) source.push('', ...[...eventMethods, ...programMethods].flatMap((method) => ['', ...method.split('\n')]))
+  if (eventMethods.length > 0 || programMethods.length > 0 || helperClasses.length > 0) source.push('', ...[...eventMethods, ...programMethods, ...helperClasses].flatMap((method) => ['', ...method.split('\n')]))
   source.push('}')
   return source.join('\n')
 }
