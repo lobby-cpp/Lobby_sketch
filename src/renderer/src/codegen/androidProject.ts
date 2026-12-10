@@ -1384,7 +1384,7 @@ ${componentDependencyLines}
   const usesPermissions = [...requiredPermissionSet].sort()
     .map((permission) => '    <uses-permission android:name="' + xmlEscape(permission) + '" />')
     .join('\n')
-  const needsCleartextTraffic = screens.some((screen) => (screen.components ?? []).some((component) => /^http:\\/\\//i.test(component.text.trim())))
+  const needsCleartextTraffic = screens.some((screen) => (screen.components ?? []).some((component) => /^http:\/\//i.test(component.text.trim())))
   const appExtraAttributes = needsCleartextTraffic ? '\n        android:usesCleartextTraffic="true"' : ''
 
   add('app/src/main/AndroidManifest.xml', `<?xml version="1.0" encoding="utf-8"?>
