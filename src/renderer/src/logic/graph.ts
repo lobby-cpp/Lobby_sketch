@@ -164,9 +164,10 @@ export const normalizeEvents = (items: unknown): ScreenEvent[] => {
     .map((item: any) => {
       const id = typeof item.id === 'string' ? item.id : makeId('event')
       if (Array.isArray(item.nodes)) {
-        const nodes = item.nodes.map(normalizeNode).filter((node: LogicNode | null): node is LogicNode => node !== null)
-        if (!nodes.some((node) => node.type === 'event')) nodes.unshift(createGraphNode('event', 70, 100))
-        const validIds = new Set(nodes.map((node) => node.id))
+        const normalizedNodes: Array<LogicNode | null> = (item.nodes as unknown[]).map((rawNode: unknown) => normalizeNode(rawNode))
+        const nodes: LogicNode[] = normalizedNodes.filter((node): node is LogicNode => node !== null)
+        if (!nodes.some((node: LogicNode) => node.type === 'event')) nodes.unshift(createGraphNode('event', 70, 100))
+        const validIds = new Set(nodes.map((node: LogicNode) => node.id))
         const edges = Array.isArray(item.edges)
           ? item.edges
               .filter((edge: any) => edge && validIds.has(edge.from) && validIds.has(edge.to))
