@@ -1,20 +1,22 @@
 # LobbyDroid
 
-LobbyDroid is a Windows-first desktop IDE for building Android applications with a modern visual workflow. It is inspired by the accessibility of block-based app builders, but is being implemented as an independent project.
+LobbyDroid is a browser-based visual Android app builder with a modern, Sketchware-inspired workflow. It is being developed as an independent project.
 
 ## Current status
 
-**Milestone 0.1 — Desktop foundation**
-- Electron desktop shell
-- React + TypeScript renderer
-- Initial project dashboard and editor workspace
-- Responsive dark IDE layout
+**Milestone 0.2 — Interactive screen designer**
+- React + TypeScript application powered by Vite
+- Browser-based workspace (no Electron runtime or desktop shell required)
+- Project dashboard and editor workspace
+- Visual component palette with click-to-add and drag-and-drop
+- Phone preview with component selection, editing, duplication, reordering, and deletion
+- Screen layout is saved in the current browser using local storage
 
-Planned milestones include a drag-and-drop screen designer, visual logic blocks, project persistence, Java/Kotlin generation, and Android SDK/Gradle build integration.
+Planned milestones include nested layout editing, visual logic blocks, project persistence/export, Java/Kotlin generation, and Android SDK/Gradle build integration.
 
 ## Requirements
 
-- Windows 10 or later (64-bit)
+- Windows, macOS, or Linux
 - Node.js 20.19+ or 22.12+
 - npm
 
@@ -25,19 +27,21 @@ npm install
 npm run dev
 ```
 
+Open the local URL printed by Vite (normally http://localhost:5173).
+
 ## Production build
 
 ```bash
 npm run build
+npm run preview
 ```
 
-The generated Electron bundles are written to `out/`. Packaging and Windows installer configuration will be added in a later milestone.
+The static web application is written to `dist/`.
 
 ## Project structure
 
-- `electron/` — Electron main and preload processes
-- `src/renderer/` — React application and UI
-- `electron.vite.config.ts` — Electron/Vite build configuration
+- `src/renderer/` — React application and HTML entry point
+- `vite.config.ts` — Vite development and build configuration
 
 ## License
 
