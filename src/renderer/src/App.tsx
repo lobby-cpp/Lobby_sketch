@@ -940,13 +940,15 @@ function App() {
     const isLayout = component.kind === 'container' || component.kind === 'row' || component.kind === 'column'
     const isSelected = selectedComponentId === component.id
     const displayText = previewComponentText[component.id] ?? component.text
-    const hidden = previewComponentVisibility[component.id] === false
-    const enabled = previewComponentEnabled[component.id] !== false
+    const hidden = previewComponentVisibility[component.id] === false || component.visibility === 'gone'
+    const enabled = component.enabled !== false && previewComponentEnabled[component.id] !== false
+    const padding = component.padding ?? makeInsets()
+    const margin = component.margin ?? makeInsets()
     return (
       <div
         key={component.id}
         className={'screen-element' + (isSelected ? ' is-selected' : '') + (isLayout ? ' accepts-children' : '')}
-        style={{ width: component.width === 'fit' ? 'fit-content' : component.width, textAlign: component.align, display: hidden ? 'none' : undefined }}
+        style={{ width: previewDimension(component.width, 'width'), height: previewDimension(component.height, 'height'), textAlign: component.align, display: hidden ? 'none' : undefined, visibility: component.visibility === 'invisible' ? 'hidden' : undefined, opacity: component.alpha ?? 1, marginTop: margin.top, marginRight: margin.right, marginBottom: margin.bottom, marginLeft: margin.left, paddingTop: padding.top, paddingRight: padding.right, paddingBottom: padding.bottom, paddingLeft: padding.left, borderRadius: component.cornerRadius ? component.cornerRadius + 'px' : undefined, transform: component.rotation ? 'rotate(' + component.rotation + 'deg)' : undefined, boxShadow: component.elevation ? '0 ' + component.elevation / 2 + 'px ' + component.elevation + 'px #0003' : undefined, boxSizing: 'border-box', overflow: component.cornerRadius ? 'hidden' : undefined }}
         onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); if (component.kind !== 'button') handlePreviewComponentClick(component) }}
         onContextMenu={(event) => { event.preventDefault(); handlePreviewComponentEvent(component, 'onLongClick') }}
         onDragOver={isLayout ? (event) => { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy' } : undefined}
