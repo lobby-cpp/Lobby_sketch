@@ -322,16 +322,23 @@ const activitySource = (
     definition.imports.forEach((item) => programImports.add(item))
     if (group?.ownerKind === 'activity') {
       const generatedTemplate = compileEventTemplate(definition, compiled.code)
-      const openBrace = generatedTemplate.indexOf('{')
-      const closeBrace = generatedTemplate.lastIndexOf('}')
-      const body = openBrace >= 0 && closeBrace > openBrace
-        ? generatedTemplate.slice(openBrace + 1, closeBrace).trim()
-        : generatedTemplate
-      const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
-      programMethods.push('    private void ' + methodName + '() {\n' + (body ? body.split('\n').map((line) => '        ' + line).join('\n') : '') + '\n    }')
-      const trigger = definition.name.trim()
-      if (['onCreate', 'onStart', 'onRestart', 'onResume', 'onPause', 'onStop', 'onDestroy', 'onBackPressed'].includes(trigger)) {
-        lifecycleCalls.set(trigger, [...(lifecycleCalls.get(trigger) ?? []), methodName])
+      const trigger = definition.name.trim().toLowerCase()
+      const lifecycleTrigger = ['oncreate', 'onstart', 'onrestart', 'onresume', 'onpause', 'onstop', 'ondestroy', 'onbackpressed', 'onlowmemory', 'onconfigurationchanged'].includes(trigger)
+      const looksLikeMethod = /(?:@Override|\\b(?:private|public|protected)\\s+(?:static\\s+)?[\\w$.<>\\[\\]]+\\s+[A-Za-z_$][\\w$]*\\s*\\()/m.test(generatedTemplate)
+      if (looksLikeMethod && !lifecycleTrigger) {
+        programMethods.push(generatedTemplate.split('\\n').map((line) => '    ' + line).join('\\n'))
+      } else {
+        const openBrace = generatedTemplate.indexOf('{')
+        const closeBrace = generatedTemplate.lastIndexOf('}')
+        const body = openBrace >= 0 && closeBrace > openBrace
+          ? generatedTemplate.slice(openBrace + 1, closeBrace).trim()
+          : generatedTemplate
+        const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
+        programMethods.push('    private void ' + methodName + '() {\\n' + (body ? body.split('\\n').map((line) => '        ' + line).join('\\n') : '') + '\\n    }')
+        if (lifecycleTrigger) {
+          const lifecycleName = trigger === 'onconfigurationchanged' ? 'onConfigurationChanged' : definition.name
+          lifecycleCalls.set(lifecycleName, [...(lifecycleCalls.get(lifecycleName) ?? []), methodName])
+        }
       }
     } else if (group?.ownerKind === 'widget') {
       const widget = components.find((item) => item.id === instance.ownerId)
@@ -344,7 +351,9 @@ const activitySource = (
       const componentInstance = programState?.componentInstances.find((item) => item.id === instance.ownerId)
       if (!componentInstance) continue
       const generated = compileEventTemplate(definition, compiled.code, componentInstance.instanceName)
-      componentBindings.push(...generated.split('\n').map((line) => '        ' + line))
+      const looksLikeMethod = /(?:@Override|\\b(?:private|public|protected)\\s+(?:static\\s+)?[\\w$.<>\\[\\]]+\\s+[A-Za-z_$][\\w$]*\\s*\\()/m.test(generated)
+      if (looksLikeMethod) programMethods.push(generated.split('\\n').map((line) => '    ' + line).join('\\n'))
+      else componentBindings.push(...generated.split('\\n').map((line) => '        ' + line))
     }
   }
   for (const procedure of programming?.collections ?? []) {
