@@ -128,28 +128,33 @@ export const importSketchwareCatalog = (
   }))
   const paletteByOriginalIndex = new Map(palettes.map((item, index) => [String(index), item.id]))
   const componentRows = records(source.components)
-  const importedComponents: ComponentDefinition[] = componentRows.map((item, index) => ({
-    id: 'sketchware-component-' + safeId(str(item.name, 'component-' + index)) + '-' + index,
-    name: str(item.name, 'Component ' + (index + 1)),
-    componentId: Number(item.id) || index + 1,
-    icon: str(item.icon),
-    variableTypeName: str(item.varName, str(item.typeName)),
-    typeName: str(item.typeName),
-    buildClass: str(item.buildClass, str(item.class)),
-    typeClass: str(item.class),
-    description: str(item.description),
-    documentUrl: str(item.url),
-    additionalVariables: str(item.additionalVar),
-    defineAdditionalVariables: '',
-    imports: lines(item.imports),
-    dependencies: [],
-    variableDeclaration: '',
-    initializationTemplate: str(item.defineAdditionalVar),
-    cleanupTemplate: '',
-    blockIds: [],
-    eventDefinitionIds: [],
-    builtIn: true
-  }))
+  const importedComponents: ComponentDefinition[] = componentRows.map((item, index) => {
+    const variableTypeName = str(item.varName, str(item.typeName)).trim()
+    const additionalVariables = str(item.additionalVar)
+    const validJavaType = /^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*(?:<[^;{}]+>)?(?:\\[\\])?$/.test(variableTypeName)
+    return {
+      id: 'sketchware-component-' + safeId(str(item.name, 'component-' + index)) + '-' + index,
+      name: str(item.name, 'Component ' + (index + 1)),
+      componentId: Number(item.id) || index + 1,
+      icon: str(item.icon),
+      variableTypeName,
+      typeName: str(item.typeName),
+      buildClass: str(item.buildClass, str(item.class)),
+      typeClass: str(item.class),
+      description: str(item.description),
+      documentUrl: str(item.url),
+      additionalVariables,
+      defineAdditionalVariables: '',
+      imports: lines(item.imports),
+      dependencies: [],
+      variableDeclaration: validJavaType && !additionalVariables.includes('###') ? variableTypeName + ' ###;' : '',
+      initializationTemplate: str(item.defineAdditionalVar),
+      cleanupTemplate: '',
+      blockIds: [],
+      eventDefinitionIds: [],
+      builtIn: true
+    }
+  })
   const components: ComponentDefinition[] = source.components === undefined ? current.componentDefinitions : importedComponents
   const componentByType = new Map<string, ComponentDefinition>()
   for (const component of components) {
