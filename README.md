@@ -4,15 +4,17 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 ## Current status
 
-**Milestone 0.2 — Interactive screen designer**
-- React + TypeScript application powered by Vite
-- Browser-based workspace (no Electron runtime or desktop shell required)
+**Milestone 0.3 — Nested visual screen designer**
+- React + TypeScript application powered by Vite (no Electron runtime)
 - Project dashboard and editor workspace
-- Visual component palette with click-to-add and drag-and-drop
-- Phone preview with component selection, editing, duplication, reordering, and deletion
+- Component palette with click-to-add and drag-and-drop
+- Phone preview with component selection and editable properties
+- Nested Container, Row, and Column layouts
+- Screen outline tree with parent reassignment
+- Component reordering, subtree duplication, and cascading deletion
 - Screen layout is saved in the current browser using local storage
 
-Planned milestones include nested layout editing, visual logic blocks, project persistence/export, Java/Kotlin generation, and Android SDK/Gradle build integration.
+Planned milestones include more layout and styling controls, visual logic blocks, project persistence/export, Java/Kotlin generation, and Android SDK/Gradle build integration.
 
 ## Requirements
 
@@ -27,11 +29,12 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (normally http://localhost:5173).
+Open the local URL printed by Vite (normally http://127.0.0.1:5173).
 
 ## Production build
 
 ```bash
+npm run typecheck
 npm run build
 npm run preview
 ```
