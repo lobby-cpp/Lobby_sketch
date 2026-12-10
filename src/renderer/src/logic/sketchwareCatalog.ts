@@ -288,6 +288,11 @@ export const importSketchwareCatalog = (
 
   const existingCustom = <T extends { id: string; builtIn?: boolean }>(items: T[]): T[] =>
     items.filter((item) => !item.id.startsWith('sketchware-') && !item.builtIn)
+  const customBlockDefinitions = existingCustom(current.blockDefinitions)
+  const customBlockPaletteIds = new Set(customBlockDefinitions.map((definition) => definition.paletteId))
+  const retainedPalettes = current.palettes.filter((item) =>
+    !item.id.startsWith('sketchware-') && (!item.builtIn || customBlockPaletteIds.has(item.id))
+  )
   const finalComponents = source.components === undefined
     ? current.componentDefinitions
     : [...existingCustom(current.componentDefinitions), ...importedComponents]
@@ -301,8 +306,8 @@ export const importSketchwareCatalog = (
     ? current.listenerTemplates ?? []
     : [...existingCustom(current.listenerTemplates ?? []), ...importedListenerTemplates]
   return {
-    palettes: [...existingCustom(current.palettes), ...palettes],
-    blockDefinitions: [...existingCustom(current.blockDefinitions), ...blockDefinitions],
+    palettes: [...retainedPalettes, ...palettes],
+    blockDefinitions: [...customBlockDefinitions, ...blockDefinitions],
     componentDefinitions: finalComponents,
     eventGroups: finalGroups,
     eventDefinitions: finalEvents,
