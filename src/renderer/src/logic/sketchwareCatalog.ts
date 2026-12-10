@@ -45,10 +45,20 @@ const typeFromSketchware = (typeName: string, typeCode: string): BlockValueType 
   if (normalized === 'string' || normalized === 'charsequence') return 'string'
   if (['int', 'integer', 'long', 'float', 'double', 'short', 'byte'].includes(normalized)) return 'number'
   if (normalized === 'boolean') return 'boolean'
-  if (normalized === 'view' || normalized.endsWith('view')) return 'view'
+  const viewTypes = new Set([
+    'view', 'layout', 'textview', 'button', 'edittext', 'imageview', 'recyclerview',
+    'listview', 'gridview', 'cardview', 'viewpager', 'webview', 'videoview',
+    'progressbar', 'seekbar', 'switch', 'checkbox', 'spinner', 'tablayout',
+    'bottomnavigation', 'adview', 'swiperefreshlayout', 'textinputlayout',
+    'ratingbar', 'datepicker', 'otpview', 'lottie', 'badgeview', 'codeview',
+    'patternview', 'signinbutton', 'youtubeview'
+  ])
+  if (viewTypes.has(normalized) || normalized.endsWith('view')) return 'view'
   if (normalized === 'list' || normalized.startsWith('list<') || normalized === 'arraylist') return 'list'
   if (normalized === 'map' || normalized.startsWith('map<') || normalized === 'hashmap') return 'map'
-  return typeName ? 'any' : 'any'
+  if (normalized === 'color' || normalized === 'colour' || normalized === 'char') return 'string'
+  if (normalized === 'intent') return 'component'
+  return typeName ? 'component' : 'any'
 }
 
 interface ParsedPlaceholder {
@@ -67,21 +77,22 @@ const parseInputs = (spec: string, code: string, typeCode: string): BlockInputDe
   while ((match = matcher.exec(spec)) !== null) {
     const token = match[1]
     const typeName = match[2] ?? ''
-    const dataType: BlockValueType = token === 'd' ? 'number' : token === 'b' ? 'boolean' : token === 's' ? 'any' : typeFromSketchware(typeName, '')
+    const inputOnly = Boolean(match[3])
+    const dataType: BlockValueType = token === 'd' ? 'number' : token === 'b' ? 'boolean' : token === 's' ? (inputOnly ? 'any' : 'string') : typeFromSketchware(typeName, '')
     parsed.push({
       id: 'arg' + (parsed.length + 1),
       placeholder: match[0],
       label: typeName || (token === 's' ? 'Value' : token === 'd' ? 'Number' : token === 'b' ? 'Boolean' : 'Input'),
       dataType,
       typeName: typeName || undefined,
-      inputOnly: Boolean(match[3])
+      inputOnly
     })
   }
   const inputs: BlockInputDefinition[] = parsed.map((item) => ({
     id: item.id,
     name: item.id,
     label: item.label,
-    kind: 'field',
+    kind: item.inputOnly ? 'field' : 'value',
     dataType: item.dataType,
     typeName: item.typeName,
     required: false,
@@ -127,6 +138,23 @@ export const importSketchwareCatalog = (
     builtIn: true
   }))
   const paletteByOriginalIndex = new Map(palettes.map((item, index) => [String(index), item.id]))
+  const referencedPaletteIndexes = [...new Set(blockRows.map((item) => str(item.palette, '0')))]
+  for (const paletteIndex of referencedPaletteIndexes) {
+    if (paletteByOriginalIndex.has(paletteIndex)) continue
+    const order = Number(paletteIndex)
+    const id = 'sketchware-palette-' + paletteIndex
+    const placeholder: PaletteDefinition = {
+      id,
+      name: 'Uncatalogued palette ' + paletteIndex,
+      description: 'This palette index is referenced by block.json but has no matching entry in palette.json.',
+      color: '#69758A',
+      order: Number.isFinite(order) ? order : palettes.length,
+      builtIn: true
+    }
+    palettes.push(placeholder)
+    paletteByOriginalIndex.set(paletteIndex, id)
+    warnings.push('Palette index ' + paletteIndex + ' is missing from palette.json; a placeholder category was created so its blocks are not discarded.')
+  }
   const componentRows = records(source.components)
   const importedComponents: ComponentDefinition[] = componentRows.map((item, index) => {
     const variableTypeName = str(item.varName, str(item.typeName)).trim()
@@ -166,7 +194,7 @@ export const importSketchwareCatalog = (
   const blockDefinitions: BlockDefinition[] = []
   blockRows.forEach((item, index) => {
     const type = str(item.type, ' ')
-    if (type === 'h' || !str(item.spec).trim() && !str(item.code).trim()) return
+    if (type === 'h' || (!str(item.spec).trim() && !str(item.code).trim()) || (!type.trim() && !str(item.code).trim())) return
     const spec = str(item.spec)
     const code = str(item.code)
     const paletteIndex = str(item.palette, '0')
@@ -288,6 +316,8 @@ export const importSketchwareCatalog = (
 
   const existingCustom = <T extends { id: string; builtIn?: boolean }>(items: T[]): T[] =>
     items.filter((item) => !item.id.startsWith('sketchware-') && !item.builtIn)
+  const existingNonSketchware = <T extends { id: string }>(items: T[]): T[] =>
+    items.filter((item) => !item.id.startsWith('sketchware-'))
   const customBlockDefinitions = existingCustom(current.blockDefinitions)
   const customBlockPaletteIds = new Set(customBlockDefinitions.map((definition) => definition.paletteId))
   const retainedPalettes = current.palettes.filter((item) =>
@@ -298,10 +328,10 @@ export const importSketchwareCatalog = (
     : [...existingCustom(current.componentDefinitions), ...importedComponents]
   const finalGroups = source.events === undefined
     ? current.eventGroups
-    : [...existingCustom(current.eventGroups), ...eventGroups]
+    : [...existingNonSketchware(current.eventGroups), ...eventGroups]
   const finalEvents = source.events === undefined
     ? current.eventDefinitions
-    : [...existingCustom(current.eventDefinitions), ...finalEventDefinitions]
+    : [...existingNonSketchware(current.eventDefinitions), ...finalEventDefinitions]
   const finalListenerTemplates = source.listeners === undefined
     ? current.listenerTemplates ?? []
     : [...existingCustom(current.listenerTemplates ?? []), ...importedListenerTemplates]

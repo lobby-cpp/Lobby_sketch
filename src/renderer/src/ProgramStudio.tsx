@@ -29,6 +29,7 @@ interface ProgramStudioProps {
   activityName: string
   screenComponents: ScreenComponentRef[]
   onChange: (model: ProgrammingProjectModel) => void
+  onOpenGeneratedCode: () => void
 }
 
 const emptyBlock = (paletteId: string, color: string): BlockDefinition => ({
@@ -93,9 +94,11 @@ const fieldLabel = (label: string, value: string, onChange: (value: string) => v
     : <input value={value} onChange={(event) => onChange(event.target.value)} />}</label>
 )
 
-export default function ProgramStudio({ model, activityId, activityName, screenComponents, onChange }: ProgramStudioProps) {
-  const [section, setSection] = useState<StudioSection>('palettes')
+export default function ProgramStudio({ model, activityId, activityName, screenComponents, onChange, onOpenGeneratedCode }: ProgramStudioProps) {
+  const [section, setSection] = useState<StudioSection>('workspace')
   const [selectedPaletteId, setSelectedPaletteId] = useState(model.palettes[0]?.id ?? '')
+  const [workspacePaletteSearch, setWorkspacePaletteSearch] = useState('')
+  const [workspaceBlockSearch, setWorkspaceBlockSearch] = useState('')
   const [selectedBlockId, setSelectedBlockId] = useState(model.blockDefinitions[0]?.id ?? '')
   const [blockDraft, setBlockDraft] = useState<BlockDefinition>(() => model.blockDefinitions[0] ?? emptyBlock(model.palettes[0]?.id ?? '', '#4C9BE8'))
   const [selectedComponentId, setSelectedComponentId] = useState(model.componentDefinitions[0]?.id ?? '')
@@ -121,6 +124,23 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     activityId, componentInstances: [], eventInstances: [], blocks: {}
   }
   const selectedPalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
+  const visibleWorkspacePalettes = model.palettes
+    .filter((palette) => palette.name.toLowerCase().includes(workspacePaletteSearch.toLowerCase()))
+    .slice()
+    .sort((a, b) => a.order - b.order)
+  const workspacePalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
+  const workspacePaletteBlocks = workspacePalette
+    ? model.blockDefinitions.filter((item) => item.paletteId === workspacePalette.id && item.name.toLowerCase().includes(workspaceBlockSearch.toLowerCase()))
+    : []
+  const missingComponentNames = (definition: BlockDefinition) => {
+    const providerIds = model.componentDefinitions.filter((component) => component.blockIds.includes(definition.id)).map((component) => component.id)
+    const requiredIds = [...new Set([...(definition.requiredComponentIds ?? []), ...providerIds])]
+    return requiredIds.filter((id) => !installedComponentIds.has(id)).map((id) => model.componentDefinitions.find((item) => item.id === id)?.name ?? id)
+  }
+  const blockUnavailableReason = (definition: BlockDefinition) => {
+    const missing = missingComponentNames(definition)
+    return missing.length ? 'Add component first: ' + missing.join(', ') : ''
+  }
   const selectedBlock = model.blockDefinitions.find((item) => item.id === selectedBlockId)
   const selectedComponent = model.componentDefinitions.find((item) => item.id === selectedComponentId)
   const selectedGroup = model.eventGroups.find((item) => item.id === selectedGroupId) ?? model.eventGroups[0]
@@ -199,8 +219,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       id: 'arg' + (index + 1),
       name: 'arg' + (index + 1),
       label: token.typeName ? titleCase(token.typeName) : token.dataType === 'number' ? 'Number' : token.dataType === 'boolean' ? 'Boolean' : 'Value',
-      kind: 'field',
-      dataType: token.dataType === 'component' ? 'any' : token.dataType ?? 'any',
+      kind: token.inputOnly ? 'field' : 'value',
+      dataType: token.dataType ?? 'any',
       typeName: token.typeName,
       inputOnly: token.inputOnly,
       defaultValue: '',
@@ -415,6 +435,66 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       return { ...current, blocks, eventInstances: nextEventInstances }
     })
   }
+  const addPaletteBlock = (definitionId: string) => {
+    const definition = availableBlockDefinitions.find((item) => item.id === definitionId)
+    if (!definition) return
+    const unavailable = blockUnavailableReason(definition)
+    if (unavailable) { setNotice(unavailable); return }
+    if (definition.kind === 'statement') {
+      if (!selectedEventInstance) {
+        setNotice('Attach or select an event workspace before adding statement blocks.')
+        return
+      }
+      addBlockToStack(definitionId)
+      return
+    }
+    if (definition.kind === 'event') {
+      setNotice('This is an event definition. Attach it from the Event Workspaces panel.')
+      return
+    }
+    if (!selectedEventInstance?.rootBlockId) {
+      setNotice('Add a statement block first, then connect this value block to one of its value inputs.')
+      return
+    }
+    const compatible = (type: BlockValueType) => type === 'any' || !definition.outputType || definition.outputType === 'any' || definition.outputType === type
+    const findSocket = (blockId: string | null, visited = new Set<string>()): { parentId: string; inputId: string } | null => {
+      if (!blockId || visited.has(blockId)) return null
+      visited.add(blockId)
+      const instance = activity.blocks[blockId]
+      const parentDefinition = instance && model.blockDefinitions.find((item) => item.id === instance.definitionId)
+      if (!instance || !parentDefinition) return null
+      for (const input of parentDefinition.inputs) {
+        if (input.kind === 'value' && !instance.inputs[input.id] && compatible(input.dataType)) return { parentId: instance.id, inputId: input.id }
+      }
+      for (const input of parentDefinition.inputs) {
+        if (input.kind === 'statement') {
+          const nested = findSocket(instance.inputs[input.id] ?? null, visited)
+          if (nested) return nested
+        }
+      }
+      return findSocket(instance.nextId, visited)
+    }
+    const socket = findSocket(selectedEventInstance.rootBlockId)
+    if (!socket) {
+      setNotice('No empty compatible value input was found. Select a block with a matching value socket first.')
+      return
+    }
+    const instance = createBlockInstance(definition)
+    updateActivity((current) => {
+      const parent = current.blocks[socket.parentId]
+      if (!parent || parent.inputs[socket.inputId]) return current
+      return {
+        ...current,
+        blocks: {
+          ...current.blocks,
+          [instance.id]: instance,
+          [socket.parentId]: { ...parent, inputs: { ...parent.inputs, [socket.inputId]: instance.id } }
+        }
+      }
+    })
+    setNotice(definition.name + ' connected to the next compatible value input.')
+  }
+
   const addProcedureStatement = (procedureId: string, definitionId: string) => {
     const definition = model.blockDefinitions.find((item) => item.id === definitionId)
     const procedure = model.collections.find((item) => item.id === procedureId)
@@ -460,17 +540,24 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
           const child = childId ? procedure.blocks[childId] : undefined
           const childDefinition = child ? model.blockDefinitions.find((candidate) => candidate.id === child.definitionId) : undefined
           const candidates = model.blockDefinitions.filter((candidate) => candidate.kind === 'value' && (item.dataType === 'any' || candidate.outputType === item.dataType || candidate.outputType === 'any'))
-          return <div className="ps-connected-input" key={item.id}><span>{item.label}<small>{item.dataType}</small></span>
-            {childDefinition && child ? <div className="ps-connected-block"><b>{childDefinition.name}</b><button onClick={() => updateProcedureBlock(procedure.id, rootId, { inputs: { ...instance.inputs, [item.id]: null } })}><X size={12}/></button></div> :
-              <select value="" onChange={(event) => {
-                const candidate = model.blockDefinitions.find((definitionItem) => definitionItem.id === event.target.value)
-                if (!candidate) return
-                const valueInstance = createBlockInstance(candidate)
-                commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({
-                  ...item, blocks: { ...item.blocks, [valueInstance.id]: valueInstance, [rootId]: { ...item.blocks[rootId], inputs: { ...item.blocks[rootId].inputs, [item.id]: valueInstance.id } } }, updatedAt: new Date().toISOString()
-                })) })
-              }}><option value="">Connect value…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}
-            {childDefinition && child && childDefinition.inputs.filter((inputItem) => inputItem.kind === 'field').map((field) => <label className="ps-instance-input" key={field.id}><span>{field.label}</span><input value={child.fields[field.id] ?? field.defaultValue ?? ''} onChange={(event) => {
+          return <div className="ps-connected-input ps-typed-input" key={item.id}>
+            <span>{item.label}<small>{item.dataType}</small></span>
+            <div className="ps-value-controls">
+              <input type={item.dataType === 'number' ? 'number' : 'text'} value={instance.fields[item.id] ?? item.defaultValue ?? ''} placeholder="Literal value or connected block" onChange={(event) => updateProcedureBlock(procedure.id, rootId, { fields: { ...instance.fields, [item.id]: event.target.value } })}/>
+              <div className="ps-value-connection">
+                {childDefinition && child
+                  ? <div className="ps-connected-block"><b>{childDefinition.name}</b><button onClick={() => updateProcedureBlock(procedure.id, rootId, { inputs: { ...instance.inputs, [item.id]: null } })}><X size={12}/></button></div>
+                  : <select value="" onChange={(event) => {
+                    const candidate = model.blockDefinitions.find((definitionItem) => definitionItem.id === event.target.value)
+                    if (!candidate) return
+                    const valueInstance = createBlockInstance(candidate)
+                    commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({
+                      ...item, blocks: { ...item.blocks, [valueInstance.id]: valueInstance, [rootId]: { ...item.blocks[rootId], inputs: { ...item.blocks[rootId].inputs, [item.id]: valueInstance.id } } }, updatedAt: new Date().toISOString()
+                    })) })
+                  }}><option value="">Connect value…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}
+              </div>
+            </div>
+            {childDefinition && child && childDefinition.inputs.filter((inputItem) => inputItem.kind === 'field' || inputItem.kind === 'value').map((field) => <label className="ps-instance-input" key={field.id}><span>{field.label}</span><input value={child.fields[field.id] ?? field.defaultValue ?? ''} onChange={(event) => {
               const updatedChild = { ...child, fields: { ...child.fields, [field.id]: event.target.value } }
               commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({ ...item, blocks: { ...item.blocks, [child.id]: updatedChild } })) })
             }}/></label>)}
@@ -548,14 +635,23 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
         listenerTemplates: imported.listenerTemplates
       }
       commit(next)
-      setSelectedPaletteId(imported.palettes[0]?.id ?? '')
-      setSelectedBlockId(imported.blockDefinitions[0]?.id ?? '')
-      setSelectedGroupId(imported.eventGroups[0]?.id ?? '')
-      setSelectedEventDefinitionId(imported.eventDefinitions[0]?.id ?? '')
-      setNotice('Imported ' + imported.palettes.length + ' palettes, ' + imported.blockDefinitions.length + ' blocks, ' +
-        imported.componentDefinitions.length + ' components, ' + imported.eventDefinitions.length + ' events and ' +
-        imported.listenerTemplates.length + ' listener templates.' +
-        (imported.warnings.length ? ' ' + imported.warnings.length + ' blocks were skipped due to missing palettes.' : ''))
+      const firstImportedPalette = imported.palettes.find((item) => item.id.startsWith('sketchware-palette-')) ?? imported.palettes[0]
+      setSelectedPaletteId(firstImportedPalette?.id ?? '')
+      setWorkspacePaletteSearch('')
+      setWorkspaceBlockSearch('')
+      setSelectedBlockId(imported.blockDefinitions.find((item) => item.id.startsWith('sketchware-block-'))?.id ?? imported.blockDefinitions[0]?.id ?? '')
+      setSelectedGroupId(imported.eventGroups.find((item) => item.id.startsWith('sketchware-event-group-'))?.id ?? imported.eventGroups[0]?.id ?? '')
+      setSelectedEventDefinitionId(imported.eventDefinitions.find((item) => item.id.startsWith('sketchware-event-'))?.id ?? imported.eventDefinitions[0]?.id ?? '')
+      setSection('workspace')
+      const importedPaletteCount = imported.palettes.filter((item) => item.id.startsWith('sketchware-palette-')).length
+      const importedBlockCount = imported.blockDefinitions.filter((item) => item.id.startsWith('sketchware-block-')).length
+      const importedComponentCount = imported.componentDefinitions.filter((item) => item.id.startsWith('sketchware-component-')).length
+      const importedEventCount = imported.eventDefinitions.filter((item) => item.id.startsWith('sketchware-event-')).length
+      const importedListenerCount = imported.listenerTemplates.filter((item) => item.id.startsWith('sketchware-listener-')).length
+      setNotice('Imported ' + importedPaletteCount + ' palettes, ' + importedBlockCount + ' blocks, ' +
+        importedComponentCount + ' components, ' + importedEventCount + ' events and ' +
+        importedListenerCount + ' listener templates.' +
+        (imported.warnings.length ? ' ' + imported.warnings.length + ' catalog warnings were reported.' : ''))
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not import the Sketchware JSON files.')
     }
@@ -598,17 +694,61 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
               if (input.dataType === 'component' || input.dataType === 'view') {
                 const options = input.dataType === 'view'
                   ? screenComponents.map((item) => ({ id: item.androidId || item.id, name: item.androidId || item.text || item.kind }))
-                  : activity.componentInstances.filter((item) => {
-                    if (!input.typeName) return true
-                    const definition = model.componentDefinitions.find((candidate) => candidate.id === item.definitionId)
-                    return Boolean(definition && [definition.name, definition.typeName, definition.variableTypeName, definition.buildClass].some((value) => value.toLowerCase() === input.typeName!.toLowerCase()))
-                  }).map((item) => ({ id: item.instanceName, name: item.instanceName }))
+                  : input.typeName?.toLowerCase() === 'activity'
+                    ? [{ id: 'this', name: activityName }]
+                    : activity.componentInstances.filter((item) => {
+                      if (!input.typeName) return true
+                      const definition = model.componentDefinitions.find((candidate) => candidate.id === item.definitionId)
+                      return Boolean(definition && [definition.name, definition.typeName, definition.variableTypeName, definition.buildClass].some((value) => value.toLowerCase() === input.typeName!.toLowerCase()))
+                    }).map((item) => ({ id: item.instanceName, name: item.instanceName }))
                 return <label className="ps-instance-input" key={input.id}><span>{input.label}</span><select value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="">Select {input.label.toLowerCase()}</option>{options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
+              }
+              if (input.dataType === 'boolean') {
+                return <label className="ps-instance-input" key={input.id}><span>{input.label}</span><select value={value === 'false' ? 'false' : 'true'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="true">true</option><option value="false">false</option></select></label>
+              }
+              if (input.inputOnly) {
+                return <label className="ps-instance-input" key={input.id}><span>{input.label}<small>Java expression</small></span><textarea rows={2} value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} /></label>
               }
               return <label className="ps-instance-input" key={input.id}><span>{input.label}</span><input type={input.dataType === 'number' ? 'number' : 'text'} value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} /></label>
             }
             if (input.kind === 'value') {
-              return <div className="ps-connected-input" key={input.id}><span>{input.label} <small>{input.dataType}</small></span>{childDef ? <div className="ps-connected-block"><b>{childDef.name}</b><button onClick={() => removeInputBlock(rootId, input.id)} title="Disconnect"><X size={12} /></button></div> : <select value="" onChange={(event) => event.target.value && attachInputBlock(rootId, input.id, event.target.value)}><option value="">Connect value block…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}{childDef && renderStack(childId, depth + 1, nextVisited)}</div>
+              const value = instance.fields[input.id] ?? input.defaultValue ?? ''
+              const viewType = input.typeName?.toLowerCase() ?? 'view'
+              const viewKindMap: Record<string, string[]> = {
+                textview: ['text'], button: ['button'], edittext: ['input'], imageview: ['image'],
+                switch: ['switch'], checkbox: ['checkbox'], spinner: ['spinner'], seekbar: ['seekbar'],
+                progressbar: ['progress'], layout: ['container', 'row', 'column'], cardview: ['container'],
+                recyclerview: ['container'], listview: ['container'], gridview: ['container']
+              }
+              const allowedViewKinds = viewKindMap[viewType]
+              const fieldOptions = input.dataType === 'view'
+                ? screenComponents.filter((item) => !allowedViewKinds || allowedViewKinds.includes(item.kind)).map((item) => ({ id: item.androidId || item.id, name: item.androidId || item.text || item.kind }))
+                : input.typeName?.toLowerCase() === 'activity'
+                  ? [{ id: 'this', name: activityName }]
+                  : activity.componentInstances.filter((item) => {
+                    if (!input.typeName) return true
+                    const component = model.componentDefinitions.find((candidate) => candidate.id === item.definitionId)
+                    return Boolean(component && [component.name, component.typeName, component.variableTypeName, component.buildClass].some((name) => name.toLowerCase() === input.typeName!.toLowerCase()))
+                  }).map((item) => ({ id: item.instanceName, name: item.instanceName }))
+              const fallbackField = input.dataType === 'component' || input.dataType === 'view'
+                ? fieldOptions.length > 0
+                  ? <select value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="">Choose {input.typeName || input.label}…</option>{fieldOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+                  : <input type="text" value={value} placeholder={'Enter ' + (input.typeName || input.label) + ' variable'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} />
+                : input.dataType === 'boolean'
+                  ? <select value={value === 'false' ? 'false' : 'true'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="true">true</option><option value="false">false</option></select>
+                  : input.dataType === 'number'
+                    ? <input type="number" value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} />
+                    : <input type="text" value={value} placeholder={input.inputOnly ? 'Java expression' : 'Literal value or connect a block'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} />
+              return <div className="ps-connected-input ps-typed-input" key={input.id}>
+                <span>{input.label}<small>{input.dataType}{input.typeName ? ' · ' + input.typeName : ''}</small></span>
+                <div className="ps-value-controls">
+                  {fallbackField}
+                  <div className="ps-value-connection">
+                    {childDef ? <div className="ps-connected-block"><b>{childDef.name}</b><button onClick={() => removeInputBlock(rootId, input.id)} title="Disconnect"><X size={12} /></button></div> : <select value="" onChange={(event) => event.target.value && attachInputBlock(rootId, input.id, event.target.value)}><option value="">Connect compatible block…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}
+                  </div>
+                  {childDef && renderStack(childId, depth + 1, nextVisited)}
+                </div>
+              </div>
             }
             return <div className="ps-nested-input" key={input.id}><div><span>{input.label}</span><small>statement stack</small></div>{childDef ? <button className="ps-text-button" onClick={() => removeInputBlock(rootId, input.id)}>Disconnect stack</button> : <select value="" onChange={(event) => event.target.value && attachInputBlock(rootId, input.id, event.target.value)}><option value="">Add nested block…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}{childDef && renderStack(childId, depth + 1, nextVisited)}</div>
           })}
@@ -633,7 +773,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
         <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Programming Studio</h2><p>Manage palettes, typed blocks, Android components, event groups and reusable project collections.</p></div>
         <div className="ps-heading-actions">
           <div className="ps-heading-meta"><span>{model.palettes.length} palettes</span><span>{model.blockDefinitions.length} blocks</span><span>{model.componentDefinitions.length} components</span></div>
-          <label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label>
+          <div className="ps-heading-actions-row"><button className="ps-primary" onClick={onOpenGeneratedCode}><FileCode2 size={14}/> View generated Java</button><label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label></div>
         </div>
       </div>
       <nav className="ps-tabs">{tabs.map((tab) => <button key={tab.id} className={section === tab.id ? 'active' : ''} onClick={() => setSection(tab.id)}>{tab.icon}{tab.label}</button>)}</nav>
@@ -762,20 +902,63 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       </div>}
 
       {section === 'workspace' && <div className="ps-workspace">
-        <aside className="ps-workspace-sidebar"><div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
-          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}><b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b><small>{instance.ownerId}</small><span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span></button>)}
-          <div className="ps-attach-row vertical"><select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}><option value="">Choose event definition…</option>{model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button></div>
-          <div className="ps-divider" /><div className="ps-panel-heading">BLOCKS</div>
-          <select value={blockToAdd} onChange={(event) => setBlockToAdd(event.target.value)}><option value="">Choose statement block…</option>{model.blockDefinitions.filter((item) => item.kind === 'statement').map((item) => <option key={item.id} value={item.id}>{item.name} · {model.palettes.find((palette) => palette.id === item.paletteId)?.name}</option>)}</select>
-          <button className="ps-primary ps-add-stack" onClick={() => { if (blockToAdd) addBlockToStack(blockToAdd) }} disabled={!blockToAdd || !selectedEventInstance}><Plus size={14} /> Add to event stack</button>
-          <div className="ps-empty-note">Value blocks connect to typed sockets. Statement blocks form a chain or nested stack.</div>
+        <aside className="ps-workspace-sidebar">
+          <div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
+          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}>
+            <b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b>
+            <small>{instance.ownerId}</small>
+            <span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span>
+          </button>)}
+          <div className="ps-attach-row vertical">
+            <select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); setEventOwnerToAdd(''); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}>
+              <option value="">Choose event definition…</option>
+              {model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            {selectedEventOwnerOptions.length > 0 && <select value={eventOwnerToAdd} onChange={(event) => setEventOwnerToAdd(event.target.value)}>
+              <option value="">Choose event owner…</option>
+              {selectedEventOwnerOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>}
+            <button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button>
+          </div>
+          <div className="ps-divider" />
+          <div className="ps-panel-heading">PALETTES <small>{model.palettes.length}</small></div>
+          {model.palettes.length < 100 && <div className="ps-catalog-prompt"><b>Full Sketchware catalog not loaded</b><span>Import block.json, palette.json, component.json, events.json and listeners.json using the button above to load the full palette and block library.</span></div>}
+          <input className="ps-palette-search" aria-label="Search palettes" placeholder="Search palettes…" value={workspacePaletteSearch} onChange={(event) => setWorkspacePaletteSearch(event.target.value)} />
+          <div className="ps-workspace-palette-list">
+            {visibleWorkspacePalettes.map((palette) => <button key={palette.id} className={selectedPaletteId === palette.id ? 'ps-workspace-palette active' : 'ps-workspace-palette'} onClick={() => setSelectedPaletteId(palette.id)}>
+              <i style={{ background: palette.color }} />
+              <span>{palette.name}</span>
+              <small>{model.blockDefinitions.filter((block) => block.paletteId === palette.id).length}</small>
+            </button>)}
+            {visibleWorkspacePalettes.length === 0 && <div className="ps-empty-note">No matching palettes.</div>}
+          </div>
+          {workspacePalette && <div className="ps-workspace-block-browser">
+            <div className="ps-panel-heading"><span>{workspacePalette.name.toUpperCase()} BLOCKS</span><small>{workspacePaletteBlocks.length}</small></div>
+            <input className="ps-palette-search" aria-label="Search blocks in palette" placeholder="Search blocks…" value={workspaceBlockSearch} onChange={(event) => setWorkspaceBlockSearch(event.target.value)} />
+            <div className="ps-workspace-block-list">
+              {workspacePaletteBlocks.map((definition) => <button key={definition.id} className={'ps-workspace-block ' + definition.kind} style={{ background: definition.color }} onClick={() => addPaletteBlock(definition.id)} disabled={definition.kind === 'statement' && !selectedEventInstance} title={definition.spec || definition.description}>
+                <span>{definition.spec || definition.name}</span>
+                <small>{blockUnavailableReason(definition) || (definition.kind + (definition.outputType ? ' · ' + definition.outputType : ''))}</small>
+              </button>)}
+              {workspacePaletteBlocks.length === 0 && <div className="ps-empty-note">This palette has no blocks matching the search.</div>}
+            </div>
+          </div>}
+          <div className="ps-empty-note">Choose a palette, then click a block to add it to the selected event. Statement blocks append to the stack; value blocks attach to the next compatible empty input.</div>
         </aside>
         <main className="ps-workspace-main">
-          <div className="ps-detail-heading"><div><h3>{selectedEventDef?.name ?? 'Select an event'}</h3><p>{selectedEventDef ? selectedEventDef.description : 'Attach an event definition to this activity to begin.'}</p></div><span className="ps-owner-tag">{activityName}</span></div>{selectedEventDef && <div className="ps-event-spec-preview">{resolvedEventSpec}</div>}
+          <div className="ps-detail-heading">
+            <div><h3>{selectedEventDef?.name ?? 'Select an event'}</h3><p>{selectedEventDef ? selectedEventDef.description : 'Attach an event definition to this activity to begin.'}</p></div>
+            <span className="ps-owner-tag">{activityName}</span>
+          </div>
+          {selectedEventDef && <div className="ps-event-spec-preview">{resolvedEventSpec}</div>}
           {selectedEventInstance ? <div className="ps-workspace-canvas">
-            {selectedEventInstance.rootBlockId ? renderStack(selectedEventInstance.rootBlockId) : <div className="ps-empty">This event has no blocks yet. Add a statement block from the left panel.</div>}
+            {selectedEventInstance.rootBlockId ? renderStack(selectedEventInstance.rootBlockId) : <div className="ps-empty">This event has no blocks yet. Choose a palette on the left and add a statement block.</div>}
           </div> : <div className="ps-empty">No event workspace is attached to {activityName}. Add one from the left panel or the Events manager.</div>}
-          {selectedEventInstance && <div className="ps-compile-panel"><div><b>Generated event code</b><span>{compiled.imports.length} imports · {compiled.errors.length} validation issue(s)</span></div><pre>{eventCode || '// Add blocks to this event to generate code.'}</pre>{compiled.errors.length > 0 && <ul>{compiled.errors.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}</div>}
+          {selectedEventInstance && <div className="ps-compile-panel">
+            <div><b>Generated event code</b><span>{compiled.imports.length} imports · {compiled.errors.length} validation issue(s)</span></div>
+            <pre>{eventCode || '// Add blocks to this event to generate code.'}</pre>
+            {compiled.errors.length > 0 && <ul>{compiled.errors.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
+          </div>}
           <div className="ps-requirements"><b>Component requirements</b><span>{componentRequirements.imports.length} imports</span><span>{componentRequirements.declarations.length} declarations</span><span>{componentRequirements.initialization.length} initializers</span><small>{componentRequirements.imports.join(' · ') || 'No component imports required by the attached instances.'}</small></div>
         </main>
       </div>}

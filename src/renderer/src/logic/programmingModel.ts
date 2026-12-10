@@ -353,7 +353,7 @@ export const parseBlockSpec = (spec: string): BlockSpecToken[] => {
 export const createBlockInstance = (definition: BlockDefinition): BlockInstance => ({
   id: makeId('block'),
   definitionId: definition.id,
-  fields: Object.fromEntries(definition.inputs.filter((item) => item.kind === 'field').map((item) => [item.id, item.defaultValue ?? ''])),
+  fields: Object.fromEntries(definition.inputs.filter((item) => item.kind === 'field' || item.kind === 'value').map((item) => [item.id, item.defaultValue ?? ''])),
   inputs: Object.fromEntries(definition.inputs.filter((item) => item.kind !== 'field').map((item) => [item.id, null])),
   nextId: null,
   x: 80,
@@ -394,9 +394,11 @@ export const normalizeProgrammingModel = (
   const eventGroups = byId(raw.eventGroups, defaults.eventGroups).map((group) => ({ ...group, eventDefinitionIds: normalizeStringArray(group.eventDefinitionIds) }))
   const knownEventIds = new Set(eventDefinitions.map((event) => event.id))
   for (const group of eventGroups) group.eventDefinitionIds = group.eventDefinitionIds.filter((id) => knownEventIds.has(id))
-  const palettes = byId(raw.palettes, defaults.palettes)
+  const rawPaletteEntries = Array.isArray(raw.palettes) ? raw.palettes : []
+  const hasSketchwareCatalog = rawPaletteEntries.some((item: any) => item && typeof item.id === 'string' && item.id.startsWith('sketchware-palette-'))
+  const palettes = byId(raw.palettes, hasSketchwareCatalog ? [] : defaults.palettes)
   const paletteIds = new Set(palettes.map((item) => item.id))
-  const blockDefinitions = byId(raw.blockDefinitions, defaults.blockDefinitions)
+  const blockDefinitions = byId(raw.blockDefinitions, hasSketchwareCatalog ? [] : defaults.blockDefinitions)
     .filter((item) => paletteIds.has(item.paletteId))
     .map((item) => ({ ...item, inputs: Array.isArray(item.inputs) ? item.inputs : [], imports: normalizeStringArray(item.imports), dependencies: normalizeStringArray(item.dependencies), requiredComponentIds: normalizeStringArray(item.requiredComponentIds) }))
   const listenerTemplates = byId(raw.listenerTemplates, defaults.listenerTemplates).map((item) => ({ ...item, imports: normalizeStringArray(item.imports) }))
