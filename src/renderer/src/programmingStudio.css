@@ -118,3 +118,10 @@
 .ps-requirements small{width:100%;color:#77798a;overflow-wrap:anywhere}
 @media(max-width:1120px){.ps-manager-grid,.ps-workspace{grid-template-columns:210px minmax(0,1fr)}.ps-detail-panel{padding:13px}.ps-form-grid{grid-template-columns:1fr}}
 @media(max-width:900px){.ps-heading{align-items:flex-start;flex-direction:column}.ps-manager-grid,.ps-workspace{grid-template-columns:1fr}.ps-list-panel,.ps-workspace-sidebar{border-right:0;border-bottom:1px solid #2b2c37;max-height:250px}.ps-attach-row{grid-template-columns:1fr}.ps-palette-edit,.ps-group-editor{grid-template-columns:1fr}}
+
+.ps-workspace-event{width:100%;text-align:left;color:inherit;border:1px solid transparent;cursor:pointer;font-family:'DM Sans',sans-serif}
+.ps-workspace-event.active{background:#2a2638;border-color:#594b79;outline:1px solid #594b79}
+.ps-workspace-event .ps-event-remove{position:absolute;right:7px;top:8px;color:#b88592;padding:3px;display:grid;place-items:center;cursor:pointer}
+.ps-procedure-body{margin-top:18px;padding-top:14px;border-top:1px solid #30313d}
+.ps-procedure-add{display:flex;gap:7px;margin:10px 0}
+.ps-procedure-add select{height:32px;min-width:0;flex:1;border:1px solid #393a48;border-radius:5px;background:#12131a;color:#dddbe6;padding:0 7px;font-size:8px}
