@@ -323,21 +323,27 @@ const activitySource = (
     if (group?.ownerKind === 'activity') {
       const generatedTemplate = compileEventTemplate(definition, compiled.code)
       const trigger = definition.name.trim().toLowerCase()
-      const lifecycleTrigger = ['oncreate', 'onstart', 'onrestart', 'onresume', 'onpause', 'onstop', 'ondestroy', 'onbackpressed', 'onlowmemory', 'onconfigurationchanged'].includes(trigger)
+      const lifecycleTrigger = ['oncreate', 'onstart', 'onrestart', 'onresume', 'onpause', 'onstop', 'ondestroy', 'onbackpressed'].includes(trigger)
       const looksLikeMethod = /(?:@Override|\b(?:private|public|protected)\s+(?:static\s+)?[\w$.<>\[\]]+\s+[A-Za-z_$][\w$]*\s*\()/m.test(generatedTemplate)
-      if (looksLikeMethod && !lifecycleTrigger) {
-        programMethods.push(generatedTemplate.split('\n').map((line) => '    ' + line).join('\n'))
+      if (trigger === 'oncreate') {
+        const openBrace = generatedTemplate.indexOf('{')
+        const closeBrace = generatedTemplate.lastIndexOf('}')
+        const body = (openBrace >= 0 && closeBrace > openBrace
+          ? generatedTemplate.slice(openBrace + 1, closeBrace)
+          : generatedTemplate).split('\\n').filter((line) => !/^\\s*super\\.[A-Za-z_$][\\w$]*\\s*\\([^;]*\\);?\\s*$/.test(line)).join('\\n').trim()
+        if (body) componentBindings.push(...body.split('\\n').map((line) => '        ' + line))
+      } else if (looksLikeMethod && !lifecycleTrigger) {
+        programMethods.push(generatedTemplate.split('\\n').map((line) => '    ' + line).join('\\n'))
       } else {
         const openBrace = generatedTemplate.indexOf('{')
         const closeBrace = generatedTemplate.lastIndexOf('}')
         const body = (openBrace >= 0 && closeBrace > openBrace
           ? generatedTemplate.slice(openBrace + 1, closeBrace)
-          : generatedTemplate).split('\n').filter((line) => !/^\s*super\.[A-Za-z_$][\w$]*\s*\([^;]*\);?\s*$/.test(line)).join('\n').trim()
+          : generatedTemplate).split('\\n').filter((line) => !/^\\s*super\\.[A-Za-z_$][\\w$]*\\s*\\([^;]*\\);?\\s*$/.test(line)).join('\\n').trim()
         const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
-        programMethods.push('    private void ' + methodName + '() {\n' + (body ? body.split('\n').map((line) => '        ' + line).join('\n') : '') + '\n    }')
+        programMethods.push('    private void ' + methodName + '() {\\n' + (body ? body.split('\\n').map((line) => '        ' + line).join('\\n') : '') + '\\n    }')
         if (lifecycleTrigger) {
-          const lifecycleName = trigger === 'onconfigurationchanged' ? 'onConfigurationChanged' : definition.name
-          lifecycleCalls.set(lifecycleName, [...(lifecycleCalls.get(lifecycleName) ?? []), methodName])
+          lifecycleCalls.set(definition.name, [...(lifecycleCalls.get(definition.name) ?? []), methodName])
         }
       }
     } else if (group?.ownerKind === 'widget') {
