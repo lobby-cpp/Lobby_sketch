@@ -252,6 +252,7 @@ export const normalizeEvents = (items: unknown): ScreenEvent[] => {
 
 export interface GraphExecutionContext {
   componentText?: Record<string, string>
+  componentDefaults?: Record<string, string>
   componentVisibility?: Record<string, boolean>
   componentEnabled?: Record<string, boolean>
 }
@@ -352,7 +353,7 @@ export const executeGraph = (
     } else if (current.type === 'get-text') {
       const name = current.variableName.trim()
       if (name && current.targetComponentId) {
-        variables[name] = componentText[current.targetComponentId] ?? ''
+        variables[name] = componentText[current.targetComponentId] ?? initialComponentState.componentDefaults?.[current.targetComponentId] ?? ''
         variablesChanged = true
       }
     } else if (current.type === 'set-visibility') {
