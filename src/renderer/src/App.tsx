@@ -757,7 +757,14 @@ function App() {
   }, [view, activeProjectId, activeScreenId])
 
   const handlePreviewComponentEvent = (component: ScreenComponent, trigger: LogicEventTrigger, value?: string) => {
-    if (value !== undefined) setPreviewComponentText((items) => ({ ...items, [component.id]: value }))
+    if (value !== undefined) setPreviewComponentText((items) => {
+      if (component.kind === 'radio' && value === 'true') {
+        const next = { ...items }
+        components.filter((item) => item.kind === 'radio').forEach((item) => { next[item.id] = String(item.id === component.id) })
+        return next
+      }
+      return { ...items, [component.id]: value }
+    })
     const event = activeScreen?.events?.find((item) => item.componentId === component.id && item.trigger === trigger)
     if (event) runPreviewGraphEvent(event)
   }
@@ -1178,8 +1185,11 @@ function App() {
                 <div className="panel-title">PROPERTIES <span className="panel-count">{selectedComponent ? selectedComponent.kind.toUpperCase() : 'NONE'}</span></div>
                 {selectedComponent ? <div className="properties-form">
                   <div className="selected-component-heading"><div className="selected-component-icon"><Settings2 size={16} /></div><div><strong>{selectedComponent.kind[0].toUpperCase() + selectedComponent.kind.slice(1)}</strong><span>Selected component</span></div></div>
-                  {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'image' || selectedComponent.kind === 'container' || selectedComponent.kind === 'switch') && <label className="property-field"><span>TEXT / LABEL</span><input value={selectedComponent.text} onChange={(event) => updateSelectedComponent({ text: event.target.value })} /></label>}
+                  {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'image' || selectedComponent.kind === 'container' || selectedComponent.kind === 'switch' || selectedComponent.kind === 'checkbox' || selectedComponent.kind === 'radio' || selectedComponent.kind === 'progress' || selectedComponent.kind === 'seekbar' || selectedComponent.kind === 'spinner') && <label className="property-field"><span>TEXT / LABEL</span><input value={selectedComponent.text} onChange={(event) => updateSelectedComponent({ text: event.target.value })} /></label>}
                   {selectedComponent.kind === 'input' && <label className="property-field"><span>PLACEHOLDER</span><input value={selectedComponent.hint} onChange={(event) => updateSelectedComponent({ hint: event.target.value })} /></label>}
+                  {selectedComponent.kind === 'spinner' && <label className="property-field"><span>OPTIONS · ONE PER LINE</span><textarea rows={4} value={(selectedComponent.options ?? []).join('\n')} onChange={(event) => updateSelectedComponent({ options: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })} /></label>}
+                  {selectedComponent.kind === 'progress' && <label className="property-field"><span>PROGRESS · {selectedComponent.progress ?? 50}%</span><input type="range" min="0" max="100" value={selectedComponent.progress ?? 50} onChange={(event) => updateSelectedComponent({ progress: Number(event.target.value) })} /></label>}
+                  {selectedComponent.kind === 'seekbar' && <label className="property-field"><span>INITIAL VALUE · {selectedComponent.progress ?? 50}</span><input type="range" min="0" max="100" value={selectedComponent.progress ?? 50} onChange={(event) => updateSelectedComponent({ progress: Number(event.target.value) })} /></label>}
                   {selectedComponent.kind === 'button' && <div className="event-properties-section">
                     <div className="event-section-title"><MousePointerClick size={13} /> CLICK EVENT</div>
                     <label className="property-field"><span>ON CLICK</span><select value={selectedComponent.onClickAction ?? 'none'} onChange={(event) => {
