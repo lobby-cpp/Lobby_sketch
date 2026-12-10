@@ -93,7 +93,7 @@ const loadWorkspace = (): WorkspaceSnapshot => {
     if (saved) {
       const parsed = JSON.parse(saved) as Partial<WorkspaceSnapshot>
       if (Array.isArray(parsed.projects) && parsed.projects.length > 0) {
-        const projects = parsed.projects
+        const projects: LobbyProject[] = parsed.projects
           .filter((project: any) => project && typeof project.id === 'string' && typeof project.name === 'string' && Array.isArray(project.screens))
           .map((project: any) => ({
             ...project,
@@ -105,7 +105,7 @@ const loadWorkspace = (): WorkspaceSnapshot => {
         if (projects.length > 0) {
           const activeProjectId = projects.some((project) => project.id === parsed.activeProjectId) ? parsed.activeProjectId! : projects[0].id
           const activeProject = projects.find((project) => project.id === activeProjectId) ?? projects[0]
-          const activeScreenId = activeProject.screens.some((screen) => screen.id === parsed.activeScreenId) ? parsed.activeScreenId! : activeProject.screens[0].id
+          const activeScreenId = activeProject.screens.some((screen: ProjectScreen) => screen.id === parsed.activeScreenId) ? parsed.activeScreenId! : activeProject.screens[0].id
           return { projects, activeProjectId, activeScreenId }
         }
       }
@@ -539,7 +539,7 @@ function App() {
               <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
               <div className="screen-manager-actions"><button className="screen-add-button" onClick={() => setShowNewScreen(true)}><Plus size={14} /> New screen</button><button title="Rename screen" onClick={renameActiveScreen} disabled={!activeScreen}><Pencil size={13} /></button><button title="Delete screen" onClick={deleteActiveScreen} disabled={!activeScreen || activeProjectRecord.screens.length <= 1}><Trash2 size={13} /></button></div>
             </div>}
-            {importError && view !== 'overview' && <div className="workspace-notice"><span>{importError}</span><button onClick={() => setImportError('')} aria-label="Dismiss"><X size={14} /></button></div>}
+            {importError && <div className="workspace-notice"><span>{importError}</span><button onClick={() => setImportError('')} aria-label="Dismiss"><X size={14} /></button></div>}
             {view === 'designer' && <div className="workbench designer-workbench">
               <div className="tool-panel">
                 <div className="panel-title">COMPONENTS <span className="panel-count">{components.length} ITEMS</span></div>
