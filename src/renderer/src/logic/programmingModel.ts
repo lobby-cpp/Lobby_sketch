@@ -52,6 +52,7 @@ export interface BlockSpecToken {
   placeholder?: string
   dataType?: BlockValueType
   typeName?: string
+  inputOnly?: boolean
 }
 
 export interface ComponentDefinition {
