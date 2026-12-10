@@ -197,6 +197,8 @@ export const importSketchwareCatalog = (
       inputs,
       outputType: parsedType.outputType,
       typeName: str(item.typeName) || undefined,
+      sourceType: type,
+      secondarySpec: str(item.spec2) || undefined,
       requiredComponentIds,
       previousStatement: parsedType.kind === 'statement',
       nextStatement: parsedType.kind === 'statement',
