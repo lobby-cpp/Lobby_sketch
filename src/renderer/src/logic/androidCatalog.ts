@@ -126,13 +126,13 @@ export const androidExtraBlocks: BlockDefinition[] = [
   ], '((android.widget.TextView) {{view}}).getText().toString()', 'string', ['android.widget.TextView']),
   makeBlock('android-text-set-hint', 'android-view', 'Set Input Hint', 'statement', 'set hint of %input to %hint', [
     field('input', 'Input', 'view', 'editText1'),
-    value('hint', 'Hint', 'string', '"Enter text"')
+    value('hint', 'Hint', 'string', 'Enter text')
   ], '((android.widget.EditText) {{input}}).setHint({{hint}});', undefined, ['android.widget.EditText']),
   makeBlock('android-text-length', 'android-text', 'Text Length', 'value', 'length of %text', [
     value('text', 'Text', 'string', '')
   ], '{{text}}.length()', 'number'),
   makeBlock('android-text-contains', 'android-text', 'Text Contains', 'value', '%text contains %part', [
-    value('text', 'Text', 'string', '""'),
+    value('text', 'Text', 'string', ''),
     value('part', 'Part', 'string', '')
   ], '{{text}}.contains({{part}})', 'boolean'),
   makeBlock('android-text-concat', 'android-text', 'Join Text', 'value', 'join %first with %second', [
@@ -140,13 +140,13 @@ export const androidExtraBlocks: BlockDefinition[] = [
     value('second', 'Second', 'string', '')
   ], '{{first}} + {{second}}', 'string'),
   makeBlock('android-text-uppercase', 'android-text', 'Uppercase Text', 'value', 'uppercase %text', [
-    value('text', 'Text', 'string', '""')
+    value('text', 'Text', 'string', '')
   ], '{{text}}.toUpperCase(java.util.Locale.ROOT)', 'string', ['java.util.Locale']),
   makeBlock('android-text-lowercase', 'android-text', 'Lowercase Text', 'value', 'lowercase %text', [
-    value('text', 'Text', 'string', '""')
+    value('text', 'Text', 'string', '')
   ], '{{text}}.toLowerCase(java.util.Locale.ROOT)', 'string', ['java.util.Locale']),
   makeBlock('android-text-trim', 'android-text', 'Trim Text', 'value', 'trim %text', [
-    value('text', 'Text', 'string', '""')
+    value('text', 'Text', 'string', '')
   ], '{{text}}.trim()', 'string'),
   makeBlock('android-text-parse-int', 'android-text', 'Parse Integer', 'value', 'parse integer from %text', [
     value('text', 'Text', 'string', '0')
