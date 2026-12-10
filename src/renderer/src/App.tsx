@@ -361,7 +361,6 @@ function App() {
     if (!project) return
     const screen = project.screens[0]
     setActiveProjectId(project.id)
-    setPreviewHistory([])
     setActiveScreenId(screen.id)
     setPreviewHistory([])
     setComponents(screen.components)
@@ -373,6 +372,8 @@ function App() {
   const switchScreen = (screenId: string) => {
     const screen = activeProjectRecord?.screens.find((item) => item.id === screenId)
     if (!screen) return
+    setPreviewHistory([])
+    setPreviewNotice('')
     setActiveScreenId(screen.id)
     setComponents(screen.components)
     setSelectedComponentId(screen.components[0]?.id ?? null)
