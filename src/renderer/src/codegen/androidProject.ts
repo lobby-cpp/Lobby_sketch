@@ -342,7 +342,7 @@ const activitySource = (
       owner = componentInstance.instanceName
     }
     const key = group.id + '::' + instance.ownerId
-    const binding = /###\\s*\\.\\s*setOn[A-Za-z]*|\\.\\s*setOn[A-Za-z]*Listener/.test(listener.codeTemplate)
+    const binding = /###\s*\.\s*setOn[A-Za-z]*|\.\s*setOn[A-Za-z]*Listener/.test(listener.codeTemplate)
     const existing = listenerGroups.get(key) ?? { listener, owner, binding, entries: [] }
     existing.entries.push({ instance, definition })
     listenerGroups.set(key, existing)
@@ -357,9 +357,9 @@ const activitySource = (
       callbackBlocks.push(compileEventTemplate(entry.definition, compiled.code, grouped.owner))
     }
     grouped.listener.imports.forEach((item) => programImports.add(item))
-    const wrapped = applyCodeTemplate(grouped.listener.codeTemplate, {}, [callbackBlocks.join('\\n')]).replaceAll('###', grouped.owner)
-    if (grouped.binding) componentBindings.push(...wrapped.split('\\n').map((line) => '        ' + line))
-    else programMethods.push(wrapped.split('\\n').map((line) => '    ' + line).join('\\n'))
+    const wrapped = applyCodeTemplate(grouped.listener.codeTemplate, {}, [callbackBlocks.join('\n')]).replaceAll('###', grouped.owner)
+    if (grouped.binding) componentBindings.push(...wrapped.split('\n').map((line) => '        ' + line))
+    else programMethods.push(wrapped.split('\n').map((line) => '    ' + line).join('\n'))
   }
   for (const instance of programEventInstances) {
     if (consumedListenerEvents.has(instance.id)) continue
