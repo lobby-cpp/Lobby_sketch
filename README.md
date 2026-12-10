@@ -4,7 +4,7 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 ## Current status
 
-**Milestone 0.7 — Extensible Logic Graph**
+**Milestone 0.8 — Advanced Graph Navigation**
 - React + TypeScript application powered by Vite (no Electron runtime)
 - Persistent workspace containing multiple projects and screens
 - Visual component palette, nested Container/Row/Column layouts, hierarchy outline, and editable properties
@@ -13,14 +13,18 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 - Draggable event, message, navigation, variable, and condition nodes on a scrollable canvas
 - Direct wire creation by dragging node output ports onto target input ports
 - TRUE and FALSE output ports for condition branches, with live wire previews while connecting
-- Canvas zoom controls (50%–150%) and reset-to-100% navigation
+- Canvas zoom controls (50%–150%), reset, and space-drag or middle-mouse panning
+- Clickable minimap showing graph nodes, connections, and the current viewport
+- Shift-click multi-selection, group dragging, and node deletion
+- Copy/paste selected nodes with their internal connections using Ctrl+C and Ctrl+V
+- Automatic graph arrangement that lays out connected nodes by execution depth
 - Node inspector for editing node properties and managing existing connections
 - Project-level variables shared by screens and saved with the project
 - Phone preview executes graph connections, updates variables, shows messages, and navigates between screens
 - Backward-compatible migration of projects saved with the previous nested action-block format
 - Automatic browser-local persistence and portable JSON project backups
 
-Planned milestones include richer node types, canvas zoom and pan, reusable functions, component events and values, Java/Kotlin generation, and Android SDK/Gradle build integration.
+Planned milestones include node grouping, reusable functions, more event sources, component value bindings, Java/Kotlin generation, and Android SDK/Gradle build integration.
 
 ## Requirements
 
