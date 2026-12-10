@@ -34,6 +34,7 @@ export interface BlockDefinition {
   spec: string
   inputs: BlockInputDefinition[]
   outputType?: BlockValueType
+  typeName?: string
   previousStatement: boolean
   nextStatement: boolean
   codeTemplate: string
@@ -481,7 +482,7 @@ export const compileBlockWorkspace = (
       if (item.kind === 'value' && childId) values[item.id] = compileExpression(childId)
       else values[item.id] = compileField(item, instance.fields[item.id] ?? item.defaultValue ?? '')
     }
-    const output = applyTemplate(definition.codeTemplate, values)
+    const output = applyTemplate(definition.codeTemplate, values, definition.inputs.map((item) => values[item.id] ?? ''))
     compiling.delete(blockId)
     return output.trim() || 'null'
   }
@@ -509,7 +510,7 @@ export const compileBlockWorkspace = (
       }
       values.loopIndex = javaIdentifier('repeatIndex_' + instance.id.replace(/[^a-zA-Z0-9]/g, '_'))
       values.variableType = 'Object'
-      lines.push(applyTemplate(definition.codeTemplate, values))
+      lines.push(applyTemplate(definition.codeTemplate, values, definition.inputs.map((item) => values[item.id] ?? '')))
       currentId = instance.nextId
     }
     return lines.filter(Boolean).map((line) => line.split('\n').map((part) => '  '.repeat(depth + 1) + part).join('\n')).join('\n')
@@ -526,17 +527,30 @@ const compileField = (definition: BlockInputDefinition, value: string): string =
   return value || 'null'
 }
 
-const applyTemplate = (template: string, values: Record<string, string>): string => {
+export const applyCodeTemplate = (
+  template: string,
+  values: Record<string, string>,
+  positionalValues: string[] = []
+): string => {
   let result = template
   for (const [key, value] of Object.entries(values)) result = result.replaceAll('{{' + key + '}}', value)
+  // Sketchware-compatible positional placeholders: %1$s, %2$s, ...
+  result = result.replace(/%(\\d+)\\$s/g, (placeholder, indexText: string) => {
+    const index = Number(indexText) - 1
+    return Number.isInteger(index) && index >= 0 && index < positionalValues.length
+      ? positionalValues[index]
+      : placeholder
+  })
   return result
 }
+
+const applyTemplate = applyCodeTemplate
 
 export const compileEventTemplate = (definition: EventDefinition, body: string, owner = 'this'): string => {
   let template = definition.codeTemplate
   if (template.includes('{{owner}}')) template = template.replaceAll('{{owner}}', owner)
   if (template.includes('{{body}}')) return template.replaceAll('{{body}}', body)
-  return template.replace('%s', body)
+  return template.replace(/%S|%s/, body)
 }
 
 export interface ResolvedComponentRequirements {
@@ -562,12 +576,13 @@ export const resolveComponentRequirements = (
     if (!definition) continue
     definition.imports.forEach((item) => imports.add(item))
     definition.dependencies.forEach((item) => dependencies.add(item))
-    const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass }
-    if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values))
-    if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values))
-    if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values))
-    if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values))
-    if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values))
+    const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass, ...instance.configuration }
+    const positional = [values.instanceName, values.variableTypeName, values.typeName, values.buildClass, ...Object.values(instance.configuration)]
+    if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values, positional))
+    if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values, positional))
+    if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values, positional))
+    if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values, positional))
+    if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values, positional))
   }
   return { imports: [...imports].sort(), dependencies: [...dependencies].sort(), declarations, initialization, cleanup }
 }
