@@ -171,7 +171,7 @@ function App() {
   const [selectedLogicNodeId, setSelectedLogicNodeId] = useState('')
   const [connectionPort, setConnectionPort] = useState<LogicEdgePort>('next')
   const [connectionTarget, setConnectionTarget] = useState('')
-  const [draggingGraphNode, setDraggingGraphNode] = useState<{ id: string; offsetX: number; offsetY: number } | null>(null)
+  const [draggingGraphNode, setDraggingGraphNode] = useState<{ ids: string[]; offsets: Record<string, { x: number; y: number }> } | null>(null)
   const [pendingGraphConnection, setPendingGraphConnection] = useState<{ fromId: string; port: LogicEdgePort; x: number; y: number } | null>(null)
   const [graphZoom, setGraphZoom] = useState(1)
   const [selectedLogicNodeIds, setSelectedLogicNodeIds] = useState<string[]>([])
@@ -385,14 +385,32 @@ function App() {
     setSelectedLogicNodeId('')
   }
 
+  const selectGraphNode = (nodeId: string, additive = false) => {
+    setSelectedLogicNodeId(nodeId)
+    if (!additive) {
+      setSelectedLogicNodeIds([nodeId])
+      return
+    }
+    setSelectedLogicNodeIds((current) => current.includes(nodeId)
+      ? current.filter((id) => id !== nodeId)
+      : [...current, nodeId])
+  }
+
   const startGraphNodeDrag = (event: ReactMouseEvent<HTMLDivElement>, node: LogicNode) => {
     const canvas = event.currentTarget.closest('.graph-canvas') as HTMLDivElement | null
     if (!canvas || pendingGraphConnection) return
     const bounds = canvas.getBoundingClientRect()
     const pointerX = (event.clientX - bounds.left) / graphZoom
     const pointerY = (event.clientY - bounds.top) / graphZoom
+    const ids = selectedLogicNodeIds.includes(node.id) ? selectedLogicNodeIds : [node.id]
+    const offsets: Record<string, { x: number; y: number }> = {}
+    for (const id of ids) {
+      const selected = selectedLogicEvent?.nodes.find((item) => item.id === id)
+      if (selected) offsets[id] = { x: pointerX - selected.x, y: pointerY - selected.y }
+    }
     setSelectedLogicNodeId(node.id)
-    setDraggingGraphNode({ id: node.id, offsetX: pointerX - node.x, offsetY: pointerY - node.y })
+    if (!selectedLogicNodeIds.includes(node.id)) setSelectedLogicNodeIds([node.id])
+    setDraggingGraphNode({ ids: Object.keys(offsets), offsets })
     event.preventDefault()
   }
 
@@ -403,6 +421,7 @@ function App() {
     if (!canvas) return
     const bounds = canvas.getBoundingClientRect()
     setSelectedLogicNodeId(node.id)
+    setSelectedLogicNodeIds([node.id])
     setConnectionPort(port)
     setPendingGraphConnection({
       fromId: node.id,
@@ -422,7 +441,7 @@ function App() {
   }
 
   const handleGraphMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!selectedLogicEvent) return
+    if (!selectedLogicEvent || panningGraph) return
     const bounds = event.currentTarget.getBoundingClientRect()
     const pointerX = (event.clientX - bounds.left) / graphZoom
     const pointerY = (event.clientY - bounds.top) / graphZoom
@@ -431,16 +450,169 @@ function App() {
       return
     }
     if (!draggingGraphNode) return
-    updateLogicNode(draggingGraphNode.id, {
-      x: Math.max(16, pointerX - draggingGraphNode.offsetX),
-      y: Math.max(16, pointerY - draggingGraphNode.offsetY)
-    })
+    updateScreenEvents((events) => events.map((item) => item.id !== selectedLogicEvent.id ? item : ({
+      ...item,
+      nodes: item.nodes.map((node) => {
+        const offset = draggingGraphNode.offsets[node.id]
+        return offset ? {
+          ...node,
+          x: Math.max(16, pointerX - offset.x),
+          y: Math.max(16, pointerY - offset.y)
+        } : node
+      })
+    })))
   }
 
   const handleGraphMouseUp = () => {
     setDraggingGraphNode(null)
     setPendingGraphConnection(null)
   }
+
+  const handleGraphViewportMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement
+    if (target.closest('.graph-node') || target.closest('.graph-output-port') || target.closest('.graph-input-port')) return
+    if (event.button !== 1 && !(event.button === 0 && spacePressed)) return
+    event.preventDefault()
+    const viewport = event.currentTarget
+    setPanningGraph({
+      startX: event.clientX,
+      startY: event.clientY,
+      scrollLeft: viewport.scrollLeft,
+      scrollTop: viewport.scrollTop
+    })
+  }
+
+  const handleGraphViewportMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!panningGraph) return
+    event.preventDefault()
+    event.currentTarget.scrollLeft = panningGraph.scrollLeft - (event.clientX - panningGraph.startX)
+    event.currentTarget.scrollTop = panningGraph.scrollTop - (event.clientY - panningGraph.startY)
+  }
+
+  const handleGraphViewportMouseUp = () => setPanningGraph(null)
+
+  const handleGraphViewportScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    setGraphViewport({
+      left: event.currentTarget.scrollLeft / graphZoom,
+      top: event.currentTarget.scrollTop / graphZoom,
+      width: event.currentTarget.clientWidth / graphZoom,
+      height: event.currentTarget.clientHeight / graphZoom
+    })
+  }
+
+  const handleMinimapClick = (event: ReactMouseEvent<SVGSVGElement>) => {
+    const viewport = graphScrollRef.current
+    if (!viewport) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const x = ((event.clientX - bounds.left) / bounds.width) * 1900
+    const y = ((event.clientY - bounds.top) / bounds.height) * 1200
+    viewport.scrollLeft = Math.max(0, x * graphZoom - viewport.clientWidth / 2)
+    viewport.scrollTop = Math.max(0, y * graphZoom - viewport.clientHeight / 2)
+  }
+
+  const arrangeCurrentGraph = () => {
+    if (!selectedLogicEvent) return
+    const arrangedNodes = arrangeGraphNodes(selectedLogicEvent)
+    updateScreenEvents((events) => events.map((item) => item.id === selectedLogicEvent.id
+      ? { ...item, nodes: arrangedNodes }
+      : item))
+    setDraggingGraphNode(null)
+    setPanningGraph(null)
+    setPendingGraphConnection(null)
+  }
+
+  const copySelectedGraphNodes = () => {
+    if (!selectedLogicEvent) return
+    const selectedIds = new Set(selectedLogicNodeIds)
+    const nodes = selectedLogicEvent.nodes.filter((node) => selectedIds.has(node.id) && node.type !== 'event')
+    if (nodes.length === 0) return
+    const copiedIds = new Set(nodes.map((node) => node.id))
+    const edges = selectedLogicEvent.edges.filter((edge) => copiedIds.has(edge.from) && copiedIds.has(edge.to))
+    setGraphClipboard({ nodes, edges })
+  }
+
+  const pasteGraphNodes = () => {
+    if (!selectedLogicEvent || !graphClipboard || graphClipboard.nodes.length === 0) return
+    const idMap = new Map(graphClipboard.nodes.map((node) => [node.id, makeId('node')]))
+    const nodes = graphClipboard.nodes.map((node) => ({
+      ...node,
+      id: idMap.get(node.id)!,
+      x: node.x + 72,
+      y: node.y + 72
+    }))
+    const edges = graphClipboard.edges
+      .filter((edge) => idMap.has(edge.from) && idMap.has(edge.to))
+      .map((edge) => ({
+        id: makeId('edge'),
+        from: idMap.get(edge.from)!,
+        to: idMap.get(edge.to)!,
+        port: edge.port
+      }))
+    updateScreenEvents((events) => events.map((item) => item.id === selectedLogicEvent.id
+      ? { ...item, nodes: [...item.nodes, ...nodes], edges: [...item.edges, ...edges] }
+      : item))
+    const pastedIds = nodes.map((node) => node.id)
+    setSelectedLogicNodeIds(pastedIds)
+    setSelectedLogicNodeId(pastedIds[0] ?? '')
+  }
+
+  const deleteSelectedGraphNodes = () => {
+    if (!selectedLogicEvent) return
+    const removableIds = new Set(selectedLogicEvent.nodes
+      .filter((node) => selectedLogicNodeIds.includes(node.id) && node.type !== 'event')
+      .map((node) => node.id))
+    if (removableIds.size === 0) return
+    updateScreenEvents((events) => events.map((item) => item.id !== selectedLogicEvent.id ? item : ({
+      ...item,
+      nodes: item.nodes.filter((node) => !removableIds.has(node.id)),
+      edges: item.edges.filter((edge) => !removableIds.has(edge.from) && !removableIds.has(edge.to))
+    })))
+    const triggerId = selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''
+    setSelectedLogicNodeId(triggerId)
+    setSelectedLogicNodeIds(triggerId ? [triggerId] : [])
+  }
+
+  useEffect(() => {
+    const isTextEntry = (target: EventTarget | null) => target instanceof HTMLElement
+      && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === 'Space' && !isTextEntry(event.target) && view === 'logic') {
+        setSpacePressed(true)
+        event.preventDefault()
+      }
+      if (view !== 'logic' || isTextEntry(event.target) || !selectedLogicEvent) return
+      const key = event.key.toLowerCase()
+      if ((event.ctrlKey || event.metaKey) && key === 'c') {
+        event.preventDefault()
+        copySelectedGraphNodes()
+      } else if ((event.ctrlKey || event.metaKey) && key === 'v') {
+        event.preventDefault()
+        pasteGraphNodes()
+      } else if (key === 'delete' || key === 'backspace') {
+        if (selectedLogicNodeIds.length > 0) {
+          event.preventDefault()
+          deleteSelectedGraphNodes()
+        }
+      } else if (key === 'escape') {
+        setPendingGraphConnection(null)
+        setPanningGraph(null)
+        setDraggingGraphNode(null)
+      }
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space') setSpacePressed(false)
+    }
+    const onBlur = () => setSpacePressed(false)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [view, selectedLogicEvent, selectedLogicNodeIds])
 
   const navigatePreviewToScreen = (screenId: string) => {
     const destination = activeProjectRecord?.screens.find((screen) => screen.id === screenId)
