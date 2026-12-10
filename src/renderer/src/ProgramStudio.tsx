@@ -832,20 +832,58 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       </div>}
 
       {section === 'workspace' && <div className="ps-workspace">
-        <aside className="ps-workspace-sidebar"><div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
-          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}><b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b><small>{instance.ownerId}</small><span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span></button>)}
-          <div className="ps-attach-row vertical"><select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}><option value="">Choose event definition…</option>{model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button></div>
-          <div className="ps-divider" /><div className="ps-panel-heading">BLOCKS</div>
-          <select value={blockToAdd} onChange={(event) => setBlockToAdd(event.target.value)}><option value="">Choose statement block…</option>{model.blockDefinitions.filter((item) => item.kind === 'statement').map((item) => <option key={item.id} value={item.id}>{item.name} · {model.palettes.find((palette) => palette.id === item.paletteId)?.name}</option>)}</select>
-          <button className="ps-primary ps-add-stack" onClick={() => { if (blockToAdd) addBlockToStack(blockToAdd) }} disabled={!blockToAdd || !selectedEventInstance}><Plus size={14} /> Add to event stack</button>
-          <div className="ps-empty-note">Value blocks connect to typed sockets. Statement blocks form a chain or nested stack.</div>
+        <aside className="ps-workspace-sidebar">
+          <div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
+          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}>
+            <b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b>
+            <small>{instance.ownerId}</small>
+            <span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span>
+          </button>)}
+          <div className="ps-attach-row vertical">
+            <select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}>
+              <option value="">Choose event definition…</option>
+              {model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button>
+          </div>
+          <div className="ps-divider" />
+          <div className="ps-panel-heading">PALETTES <small>{model.palettes.length}</small></div>
+          <input className="ps-palette-search" aria-label="Search palettes" placeholder="Search palettes…" value={workspacePaletteSearch} onChange={(event) => setWorkspacePaletteSearch(event.target.value)} />
+          <div className="ps-workspace-palette-list">
+            {visibleWorkspacePalettes.map((palette) => <button key={palette.id} className={selectedPaletteId === palette.id ? 'ps-workspace-palette active' : 'ps-workspace-palette'} onClick={() => setSelectedPaletteId(palette.id)}>
+              <i style={{ background: palette.color }} />
+              <span>{palette.name}</span>
+              <small>{model.blockDefinitions.filter((block) => block.paletteId === palette.id).length}</small>
+            </button>)}
+            {visibleWorkspacePalettes.length === 0 && <div className="ps-empty-note">No matching palettes.</div>}
+          </div>
+          {workspacePalette && <div className="ps-workspace-block-browser">
+            <div className="ps-panel-heading"><span>{workspacePalette.name.toUpperCase()} BLOCKS</span><small>{workspacePaletteBlocks.length}</small></div>
+            <input className="ps-palette-search" aria-label="Search blocks in palette" placeholder="Search blocks…" value={workspaceBlockSearch} onChange={(event) => setWorkspaceBlockSearch(event.target.value)} />
+            <div className="ps-workspace-block-list">
+              {workspacePaletteBlocks.map((definition) => <button key={definition.id} className={'ps-workspace-block ' + definition.kind} style={{ background: definition.color }} onClick={() => addPaletteBlock(definition.id)} disabled={definition.kind === 'statement' && !selectedEventInstance} title={definition.spec || definition.description}>
+                <span>{definition.spec || definition.name}</span>
+                <small>{definition.kind}{definition.outputType ? ' · ' + definition.outputType : ''}</small>
+              </button>)}
+              {workspacePaletteBlocks.length === 0 && <div className="ps-empty-note">This palette has no blocks matching the search.</div>}
+            </div>
+          </div>}
+          <div className="ps-empty-note">Choose a palette, then click a block to add it to the selected event. Statement blocks append to the stack; value blocks attach to the next compatible empty input.</div>
         </aside>
         <main className="ps-workspace-main">
-          <div className="ps-detail-heading"><div><h3>{selectedEventDef?.name ?? 'Select an event'}</h3><p>{selectedEventDef ? selectedEventDef.description : 'Attach an event definition to this activity to begin.'}</p></div><span className="ps-owner-tag">{activityName}</span></div>{selectedEventDef && <div className="ps-event-spec-preview">{resolvedEventSpec}</div>}
+          <div className="ps-detail-heading">
+            <div><h3>{selectedEventDef?.name ?? 'Select an event'}</h3><p>{selectedEventDef ? selectedEventDef.description : 'Attach an event definition to this activity to begin.'}</p></div>
+            <span className="ps-owner-tag">{activityName}</span>
+          </div>
+          {selectedEventDef && <div className="ps-event-spec-preview">{resolvedEventSpec}</div>}
           {selectedEventInstance ? <div className="ps-workspace-canvas">
-            {selectedEventInstance.rootBlockId ? renderStack(selectedEventInstance.rootBlockId) : <div className="ps-empty">This event has no blocks yet. Add a statement block from the left panel.</div>}
+            {selectedEventInstance.rootBlockId ? renderStack(selectedEventInstance.rootBlockId) : <div className="ps-empty">This event has no blocks yet. Choose a palette on the left and add a statement block.</div>}
           </div> : <div className="ps-empty">No event workspace is attached to {activityName}. Add one from the left panel or the Events manager.</div>}
-          {selectedEventInstance && <div className="ps-compile-panel"><div><b>Generated event code</b><span>{compiled.imports.length} imports · {compiled.errors.length} validation issue(s)</span></div><pre>{eventCode || '// Add blocks to this event to generate code.'}</pre>{compiled.errors.length > 0 && <ul>{compiled.errors.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}</div>}
+          {selectedEventInstance && <div className="ps-compile-panel">
+            <div><b>Generated event code</b><span>{compiled.imports.length} imports · {compiled.errors.length} validation issue(s)</span></div>
+            <pre>{eventCode || '// Add blocks to this event to generate code.'}</pre>
+            {compiled.errors.length > 0 && <ul>{compiled.errors.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
+          </div>}
           <div className="ps-requirements"><b>Component requirements</b><span>{componentRequirements.imports.length} imports</span><span>{componentRequirements.declarations.length} declarations</span><span>{componentRequirements.initialization.length} initializers</span><small>{componentRequirements.imports.join(' · ') || 'No component imports required by the attached instances.'}</small></div>
         </main>
       </div>}
