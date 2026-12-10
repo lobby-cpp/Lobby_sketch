@@ -89,12 +89,12 @@ const speechId = 'android-component-text-to-speech'
 
 export const androidExtraBlocks: BlockDefinition[] = [
   makeBlock('android-toast-show', 'text', 'Show Toast', 'statement', 'show toast %message', [
-    value('message', 'Message', 'string', '"Hello"'),
+    value('message', 'Message', 'string', 'Hello'),
     field('duration', 'Duration', 'any', 'Toast.LENGTH_SHORT')
   ], 'Toast.makeText(this, {{message}}, {{duration}}).show();', undefined, ['android.widget.Toast']),
   makeBlock('android-alert-dialog', 'text', 'Show Alert Dialog', 'statement', 'show alert titled %title message %message', [
-    value('title', 'Title', 'string', '"Notice"'),
-    value('message', 'Message', 'string', '"Hello"')
+    value('title', 'Title', 'string', 'Notice'),
+    value('message', 'Message', 'string', 'Hello')
   ], 'new androidx.appcompat.app.AlertDialog.Builder(this)\n    .setTitle({{title}})\n    .setMessage({{message}})\n    .setPositiveButton("OK", null)\n    .show();', undefined, ['androidx.appcompat.app.AlertDialog']),
   makeBlock('android-view-set-visibility', 'android-view', 'Set View Visibility', 'statement', 'set %view visibility to %visibility', [
     field('view', 'View', 'view', 'textView1'),
@@ -125,15 +125,15 @@ export const androidExtraBlocks: BlockDefinition[] = [
     value('hint', 'Hint', 'string', '"Enter text"')
   ], '((android.widget.EditText) {{input}}).setHint({{hint}});', undefined, ['android.widget.EditText']),
   makeBlock('android-text-length', 'android-text', 'Text Length', 'value', 'length of %text', [
-    value('text', 'Text', 'string', '""')
+    value('text', 'Text', 'string', '')
   ], '{{text}}.length()', 'number'),
   makeBlock('android-text-contains', 'android-text', 'Text Contains', 'value', '%text contains %part', [
     value('text', 'Text', 'string', '""'),
-    value('part', 'Part', 'string', '""')
+    value('part', 'Part', 'string', '')
   ], '{{text}}.contains({{part}})', 'boolean'),
   makeBlock('android-text-concat', 'android-text', 'Join Text', 'value', 'join %first with %second', [
-    value('first', 'First', 'string', '""'),
-    value('second', 'Second', 'string', '""')
+    value('first', 'First', 'string', ''),
+    value('second', 'Second', 'string', '')
   ], '{{first}} + {{second}}', 'string'),
   makeBlock('android-text-uppercase', 'android-text', 'Uppercase Text', 'value', 'uppercase %text', [
     value('text', 'Text', 'string', '""')
@@ -145,7 +145,7 @@ export const androidExtraBlocks: BlockDefinition[] = [
     value('text', 'Text', 'string', '""')
   ], '{{text}}.trim()', 'string'),
   makeBlock('android-text-parse-int', 'android-text', 'Parse Integer', 'value', 'parse integer from %text', [
-    value('text', 'Text', 'string', '"0"')
+    value('text', 'Text', 'string', '0')
   ], 'Integer.parseInt({{text}})', 'number'),
   makeBlock('android-math-add', 'android-math', 'Add Numbers', 'value', '%first + %second', [
     value('first', 'First', 'number', '0'),
@@ -188,16 +188,16 @@ export const androidExtraBlocks: BlockDefinition[] = [
   ], '{{list}}.clear();'),
   makeBlock('android-intent-set-action', 'android-intent', 'Set Intent Action', 'statement', 'set action of %intent to %action', [
     field('intent', 'Intent', 'component', 'intent1', 'Intent'),
-    value('action', 'Action', 'string', 'Intent.ACTION_VIEW')
+    value('action', 'Action', 'string', 'android.intent.action.VIEW')
   ], '{{intent}}.setAction({{action}});', undefined, [], [intentId]),
   makeBlock('android-intent-set-data', 'android-intent', 'Set Intent Data URI', 'statement', 'set data of %intent to %uri', [
     field('intent', 'Intent', 'component', 'intent1', 'Intent'),
-    value('uri', 'URI', 'string', '"https://example.com"')
+    value('uri', 'URI', 'string', 'https://example.com')
   ], '{{intent}}.setData(android.net.Uri.parse({{uri}}));', undefined, ['android.net.Uri'], [intentId]),
   makeBlock('android-intent-put-extra', 'android-intent', 'Put Text Extra', 'statement', 'put extra %key %value in %intent', [
     field('intent', 'Intent', 'component', 'intent1', 'Intent'),
-    value('key', 'Key', 'string', '"key"'),
-    value('value', 'Value', 'string', '""')
+    value('key', 'Key', 'string', 'key'),
+    value('value', 'Value', 'string', '')
   ], '{{intent}}.putExtra({{key}}, {{value}});', undefined, [], [intentId]),
   makeBlock('android-intent-start', 'android-intent', 'Start Activity From Intent', 'statement', 'start activity using %intent', [
     field('intent', 'Intent', 'component', 'intent1', 'Intent')
@@ -214,7 +214,7 @@ export const androidExtraBlocks: BlockDefinition[] = [
   ], '{{preferences}}.getString({{key}}, {{default}})', 'string', [], [preferencesId]),
   makeBlock('android-preferences-put-boolean', 'android-storage', 'Save Boolean Preference', 'statement', 'save %value with key %key in %preferences', [
     field('preferences', 'Preferences', 'component', 'preferences1', 'SharedPreferences'),
-    value('key', 'Key', 'string', '"enabled"'),
+    value('key', 'Key', 'string', 'enabled'),
     value('value', 'Value', 'boolean', 'true')
   ], '{{preferences}}.edit().putBoolean({{key}}, {{value}}).apply();', undefined, [], [preferencesId]),
   makeBlock('android-preferences-get-boolean', 'android-storage', 'Read Boolean Preference', 'value', 'read boolean key %key from %preferences default %default', [
@@ -239,7 +239,7 @@ export const androidExtraBlocks: BlockDefinition[] = [
     field('vibrator', 'Vibrator', 'component', 'vibrator1', 'Vibrator')
   ], '{{vibrator}}.vibrate({{milliseconds}});', undefined, [], [vibratorId]),
   makeBlock('android-speech-speak', 'android-device', 'Speak Text', 'statement', 'speak %message using %speech', [
-    value('message', 'Message', 'string', '"Hello"'),
+    value('message', 'Message', 'string', 'Hello'),
     field('speech', 'Text To Speech', 'component', 'textToSpeech1', 'TextToSpeech')
   ], '{{speech}}.speak({{message}}, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "lobbydroid_speech");', undefined, [], [speechId])
 ]
