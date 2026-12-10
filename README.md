@@ -4,10 +4,13 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 ## Current status
 
-**Milestone 0.9 — Android Source & SDK Setup**
+**Milestone 1.0 — Widgets & Event Programming**
 - React + TypeScript application powered by Vite (no Electron runtime)
 - Persistent workspace containing multiple projects and screens
-- Visual component palette, nested Container/Row/Column layouts, hierarchy outline, and editable properties
+- Visual component palette with Text, Button, Input, Image, Container, Row, Column, Switch, Checkbox, Radio Button, Spinner, Progress Bar, Seek Bar, hierarchy outline, and editable widget properties
+- Event flows for Activity lifecycle callbacks (`onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`, and others) and component events (`onClick`, `onLongClick`, `onTextChanged`, `onCheckedChanged`)
+- Component logic blocks for setting and reading text, changing visibility and enabled state, project variables, conditions, messages, and navigation
+- Live designer interactions for text inputs and common controls; lifecycle event flows run in the in-browser screen preview
 - Extensible per-screen node graph logic editor with draggable nodes, direct connections, conditions, minimap, panning, multi-select, copy/paste, and auto-arrangement
 - Live Android source preview for generated Java activities, XML layouts, manifest, and Gradle build files
 - Export complete Android Studio/Gradle project as a ZIP
@@ -21,7 +24,7 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 Open a project and select **Generated Code** to preview each generated source/configuration file. Use **Export Android ZIP** to download a complete Android Gradle project that can be opened in Android Studio.
 
-The generated project includes Java Activity classes for each screen, XML layouts, an Android manifest, shared in-memory app variables, graph-backed button click handlers, root and app Gradle build files, Gradle properties, and a first-build Gradle bootstrap launcher.
+The generated project includes Java Activity classes for each screen, XML layouts, an Android manifest, shared in-memory app variables, graph-backed Activity lifecycle callbacks and component event listeners, native Android widgets, root and app Gradle build files, Gradle properties, and a first-build Gradle bootstrap launcher.
 
 On Windows, extract the generated ZIP, open PowerShell in the project folder, and run:
 
@@ -33,7 +36,18 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 The setup script checks for Java 17+, downloads Google's official Android command-line tools if needed, installs Android SDK Platform 36, Platform Tools, and Build Tools 35.0.0, and writes a machine-specific `local.properties` file. Review the generated sources and build output before using the APK for release.
 
-Generated image components are currently placeholders. Variables are currently held in process memory, and the exporter covers the current Button Click graph nodes rather than every future LobbyDroid block type.
+Generated image components are currently placeholders. Variables are currently held in process memory. The event graph currently supports the documented blocks and triggers, while advanced Android services, permissions, background work, and the full Android widget API remain future work.
+
+
+## Widgets and event programming
+
+The Designer provides standard controls including Text, Button, Input, Image, Switch, Checkbox, Radio Button, Spinner, Progress Bar, and Seek Bar. Select a widget to edit its label, colours, dimensions, options, or initial progress where applicable.
+
+Open **Logic Builder** to create either an Activity lifecycle event or a component event. Lifecycle events include `onCreate`, `onStart`, `onRestart`, `onResume`, `onPause`, `onStop`, `onDestroy`, and `onBackPressed`. Component events include `onClick`, `onLongClick`, `onTextChanged`, and `onCheckedChanged` (the available interactions depend on the widget type).
+
+The current component blocks can show a message, navigate to another screen, set/read a project variable, set a widget's text, get a widget's text into a variable, change visibility, enable or disable a widget, and branch with If / Else. Connect block outputs to define execution order. These flows are saved with the project and are used by the browser preview and Android source generator.
+
+Component event and lifecycle behavior is still an evolving runtime: advanced Android services, permissions, background work, data persistence, and the complete Android widget API are not yet implemented.
 
 ## SDK selection in LobbyDroid
 
