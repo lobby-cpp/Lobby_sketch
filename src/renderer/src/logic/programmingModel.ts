@@ -1,0 +1,566 @@
+export type BlockValueType = 'any' | 'void' | 'string' | 'number' | 'boolean' | 'component' | 'view' | 'list' | 'map'
+export type BlockKind = 'statement' | 'value' | 'event'
+export type BlockInputKind = 'field' | 'value' | 'statement'
+export type EventOwnerKind = 'activity' | 'widget' | 'component' | 'custom'
+
+export interface PaletteDefinition {
+  id: string
+  name: string
+  description: string
+  color: string
+  order: number
+  builtIn?: boolean
+}
+
+export interface BlockInputDefinition {
+  id: string
+  name: string
+  label: string
+  kind: BlockInputKind
+  dataType: BlockValueType
+  defaultValue?: string
+  required?: boolean
+  options?: string[]
+}
+
+export interface BlockDefinition {
+  id: string
+  opcode: string
+  paletteId: string
+  name: string
+  description: string
+  kind: BlockKind
+  color: string
+  spec: string
+  inputs: BlockInputDefinition[]
+  outputType?: BlockValueType
+  previousStatement: boolean
+  nextStatement: boolean
+  codeTemplate: string
+  imports: string[]
+  dependencies: string[]
+  builtIn?: boolean
+}
+
+export interface BlockSpecToken {
+  kind: 'text' | 'input'
+  text: string
+  placeholder?: string
+  dataType?: BlockValueType
+  typeName?: string
+}
+
+export interface ComponentDefinition {
+  id: string
+  name: string
+  componentId: number
+  icon: string
+  variableTypeName: string
+  typeName: string
+  buildClass: string
+  typeClass: string
+  description: string
+  documentUrl: string
+  additionalVariables: string
+  defineAdditionalVariables: string
+  imports: string[]
+  dependencies: string[]
+  variableDeclaration: string
+  initializationTemplate: string
+  cleanupTemplate: string
+  blockIds: string[]
+  eventDefinitionIds: string[]
+  builtIn?: boolean
+}
+
+export interface ActivityComponentInstance {
+  id: string
+  definitionId: string
+  instanceName: string
+  configuration: Record<string, string>
+}
+
+export interface EventParameterDefinition {
+  id: string
+  name: string
+  dataType: BlockValueType
+  description?: string
+}
+
+export interface EventGroupDefinition {
+  id: string
+  name: string
+  description: string
+  ownerKind: EventOwnerKind
+  ownerType: string
+  eventDefinitionIds: string[]
+  builtIn?: boolean
+}
+
+export interface EventDefinition {
+  id: string
+  groupId: string
+  name: string
+  description: string
+  icon: string
+  ownerType: string
+  parameters: EventParameterDefinition[]
+  spec: string
+  codeTemplate: string
+  imports: string[]
+  builtIn?: boolean
+}
+
+export interface EventInstance {
+  id: string
+  eventDefinitionId: string
+  ownerId: string
+  rootBlockId: string | null
+}
+
+export interface BlockInstance {
+  id: string
+  definitionId: string
+  fields: Record<string, string>
+  inputs: Record<string, string | null>
+  nextId: string | null
+  x: number
+  y: number
+  mutation: Record<string, string | number | boolean>
+}
+
+export interface CustomProcedureParameter {
+  id: string
+  name: string
+  dataType: BlockValueType
+  defaultValue?: string
+}
+
+export interface CustomProcedureDefinition {
+  id: string
+  name: string
+  description: string
+  parameters: CustomProcedureParameter[]
+  returnType: BlockValueType
+  rootBlockId: string | null
+  blocks: Record<string, BlockInstance>
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ActivityProgrammingState {
+  activityId: string
+  componentInstances: ActivityComponentInstance[]
+  eventInstances: EventInstance[]
+  blocks: Record<string, BlockInstance>
+}
+
+export interface ProgrammingProjectModel {
+  schemaVersion: 2
+  palettes: PaletteDefinition[]
+  blockDefinitions: BlockDefinition[]
+  componentDefinitions: ComponentDefinition[]
+  eventGroups: EventGroupDefinition[]
+  eventDefinitions: EventDefinition[]
+  activities: Record<string, ActivityProgrammingState>
+  collections: CustomProcedureDefinition[]
+}
+
+export interface BlockValidationIssue {
+  code: string
+  message: string
+  blockId?: string
+  inputId?: string
+}
+
+export interface BlockCompilationResult {
+  code: string
+  imports: string[]
+  errors: BlockValidationIssue[]
+}
+
+const makeId = (prefix: string) => prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9)
+const unique = (items: string[]) => [...new Set(items.map((item) => item.trim()).filter(Boolean))]
+
+const palette = (id: string, name: string, color: string, order: number, description = ''): PaletteDefinition =>
+  ({ id, name, color, order, description, builtIn: true })
+
+const input = (
+  id: string,
+  label: string,
+  kind: BlockInputKind,
+  dataType: BlockValueType,
+  defaultValue?: string,
+  required = true
+): BlockInputDefinition => ({ id, name: id, label, kind, dataType, defaultValue, required })
+
+const block = (
+  id: string,
+  opcode: string,
+  paletteId: string,
+  name: string,
+  kind: BlockKind,
+  color: string,
+  spec: string,
+  inputs: BlockInputDefinition[],
+  codeTemplate: string,
+  outputType?: BlockValueType,
+  imports: string[] = []
+): BlockDefinition => ({
+  id, opcode, paletteId, name, description: name, kind, color, spec, inputs, codeTemplate, outputType,
+  previousStatement: kind === 'statement', nextStatement: kind === 'statement', imports, dependencies: [], builtIn: true
+})
+
+export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; name?: string }> = []): ProgrammingProjectModel => {
+  const palettes = [
+    palette('control', 'Control', '#D99028', 0, 'Conditions and loops'),
+    palette('text', 'Text', '#4C9BE8', 1, 'Text values and operations'),
+    palette('number', 'Number', '#57A66B', 2, 'Numeric values'),
+    palette('boolean', 'Boolean', '#D3A52B', 3, 'Boolean values'),
+    palette('variables', 'Variables', '#E58A42', 4, 'Store and read values'),
+    palette('view', 'View', '#12A88C', 5, 'Activity view operations'),
+    palette('component', 'Component', '#8C63CB', 6, 'Operations provided by components'),
+    palette('file', 'File', '#8B929E', 7, 'File and asset operations')
+  ]
+  const definitions: BlockDefinition[] = [
+    block('control-if', 'control.if', 'control', 'if', 'statement', '#D99028', 'if %condition', [
+      input('condition', 'Condition', 'value', 'boolean', 'true'),
+      input('then', 'Do', 'statement', 'void', undefined, false)
+    ], 'if ({{condition}}) {\n{{then}}\n}'),
+    block('control-if-else', 'control.ifElse', 'control', 'if / else', 'statement', '#D99028', 'if %condition do %then else %otherwise', [
+      input('condition', 'Condition', 'value', 'boolean', 'true'),
+      input('then', 'Do', 'statement', 'void', undefined, false),
+      input('otherwise', 'Else', 'statement', 'void', undefined, false)
+    ], 'if ({{condition}}) {\n{{then}}\n} else {\n{{otherwise}}\n}'),
+    block('control-repeat', 'control.repeat', 'control', 'repeat', 'statement', '#D99028', 'repeat %times times %body', [
+      input('times', 'Times', 'value', 'number', '10'),
+      input('body', 'Do', 'statement', 'void', undefined, false)
+    ], 'for (int {{loopIndex}} = 0; {{loopIndex}} < {{times}}; {{loopIndex}}++) {\n{{body}}\n}'),
+    block('control-while', 'control.while', 'control', 'while', 'statement', '#D99028', 'while %condition %body', [
+      input('condition', 'Condition', 'value', 'boolean', 'true'),
+      input('body', 'Do', 'statement', 'void', undefined, false)
+    ], 'while ({{condition}}) {\n{{body}}\n}'),
+    block('text-literal', 'text.literal', 'text', 'text', 'value', '#4C9BE8', '%value', [
+      input('value', 'Text', 'field', 'string', 'Hello')
+    ], '{{value}}', 'string'),
+    block('number-literal', 'number.literal', 'number', 'number', 'value', '#57A66B', '%value', [
+      input('value', 'Number', 'field', 'number', '0')
+    ], '{{value}}', 'number'),
+    block('boolean-literal', 'boolean.literal', 'boolean', 'boolean', 'value', '#D3A52B', '%value', [
+      input('value', 'Value', 'field', 'boolean', 'true')
+    ], '{{value}}', 'boolean'),
+    block('text-show-message', 'text.showMessage', 'text', 'show message', 'statement', '#4C9BE8', 'show message %message', [
+      input('message', 'Message', 'value', 'string', 'Hello from LobbyDroid')
+    ], 'android.widget.Toast.makeText(this, {{message}}, android.widget.Toast.LENGTH_SHORT).show();', undefined, ['android.widget.Toast']),
+    block('variables-set', 'variables.set', 'variables', 'set variable', 'statement', '#E58A42', 'set %name to %value', [
+      input('name', 'Variable name', 'field', 'string', 'myVariable'),
+      input('value', 'Value', 'value', 'any', '""')
+    ], '{{variableType}} {{name}} = {{value}};'),
+    block('variables-get', 'variables.get', 'variables', 'get variable', 'value', '#E58A42', 'get %name', [
+      input('name', 'Variable name', 'field', 'string', 'myVariable')
+    ], '{{name}}', 'any'),
+    block('view-set-text', 'view.setText', 'view', 'set text', 'statement', '#12A88C', 'set text of %view to %text', [
+      input('view', 'View', 'field', 'view', 'textView1'),
+      input('text', 'Text', 'value', 'string', 'Hello')
+    ], '{{view}}.setText({{text}});'),
+    block('component-call', 'component.call', 'component', 'component action', 'statement', '#8C63CB', 'call %component action %method', [
+      input('component', 'Component', 'field', 'component', 'component1'),
+      input('method', 'Method call', 'field', 'string', 'performAction()')
+    ], '{{component}}.{{method}};')
+  ]
+
+  const eventGroups: EventGroupDefinition[] = [
+    { id: 'events-activity', name: 'Activity events', description: 'Activity lifecycle and navigation callbacks', ownerKind: 'activity', ownerType: 'Activity', eventDefinitionIds: [], builtIn: true },
+    { id: 'events-widget', name: 'Widget events', description: 'Events raised by standard Android views', ownerKind: 'widget', ownerType: 'View', eventDefinitionIds: [], builtIn: true },
+    { id: 'events-component', name: 'Component events', description: 'Callbacks exposed by installed components', ownerKind: 'component', ownerType: 'Component', eventDefinitionIds: [], builtIn: true }
+  ]
+  const eventSpecs: Array<[string, string, string, string, string, EventOwnerKind, string, EventParameterDefinition[]]> = [
+    ['activity-on-create', 'events-activity', 'onCreate', 'On activity create', 'protected void onCreate(android.os.Bundle savedInstanceState) {\n%s\n}', 'activity', 'Activity', [{ id: 'savedInstanceState', name: 'savedInstanceState', dataType: 'component' }]],
+    ['activity-on-start', 'events-activity', 'onStart', 'On activity start', 'protected void onStart() {\n%s\n}', 'activity', 'Activity', []],
+    ['activity-on-resume', 'events-activity', 'onResume', 'On activity resume', 'protected void onResume() {\n%s\n}', 'activity', 'Activity', []],
+    ['activity-on-pause', 'events-activity', 'onPause', 'On activity pause', 'protected void onPause() {\n%s\n}', 'activity', 'Activity', []],
+    ['activity-on-stop', 'events-activity', 'onStop', 'On activity stop', 'protected void onStop() {\n%s\n}', 'activity', 'Activity', []],
+    ['activity-on-destroy', 'events-activity', 'onDestroy', 'On activity destroy', 'protected void onDestroy() {\n%s\n}', 'activity', 'Activity', []],
+    ['widget-on-click', 'events-widget', 'onClick', 'On view click', '((android.view.View) {{owner}}).setOnClickListener(v -> {\n%s\n});', 'widget', 'View', [{ id: 'view', name: 'view', dataType: 'view' }]],
+    ['widget-on-long-click', 'events-widget', 'onLongClick', 'On view long click', '((android.view.View) {{owner}}).setOnLongClickListener(v -> {\n%s\n    return true;\n});', 'widget', 'View', [{ id: 'view', name: 'view', dataType: 'view' }]],
+    ['widget-on-touch', 'events-widget', 'onTouch', 'On view touch', '((android.view.View) {{owner}}).setOnTouchListener((v, event) -> {\n%s\n    return false;\n});', 'widget', 'View', [{ id: 'view', name: 'view', dataType: 'view' }]]
+  ]
+  const eventDefinitions: EventDefinition[] = eventSpecs.map(([id, groupId, name, description, codeTemplate, ownerKind, ownerType, parameters]) => ({
+    id, groupId, name, description, icon: ownerKind === 'activity' ? 'activity' : 'mouse-pointer-click', ownerType,
+    parameters, spec: ownerKind === 'activity' ? '### ' + name.replace(/([A-Z])/g, ' $1').toLowerCase() : '### ' + name.toLowerCase(),
+    codeTemplate, imports: [], builtIn: true
+  }))
+  eventGroups.forEach((group) => { group.eventDefinitionIds = eventDefinitions.filter((definition) => definition.groupId === group.id).map((definition) => definition.id) })
+  const activities: Record<string, ActivityProgrammingState> = {}
+  for (const item of activityIds) activities[item.id] = { activityId: item.id, componentInstances: [], eventInstances: [], blocks: {} }
+
+  return {
+    schemaVersion: 2,
+    palettes,
+    blockDefinitions: definitions,
+    componentDefinitions: [],
+    eventGroups,
+    eventDefinitions,
+    activities,
+    collections: []
+  }
+}
+
+export const parseBlockSpec = (spec: string): BlockSpecToken[] => {
+  const tokens: BlockSpecToken[] = []
+  const matcher = /%(s|d|b|m(?:\.([A-Za-z0-9_$]+))?)/g
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = matcher.exec(spec)) !== null) {
+    if (match.index > cursor) tokens.push({ kind: 'text', text: spec.slice(cursor, match.index) })
+    const code = match[1]
+    tokens.push({
+      kind: 'input',
+      text: match[0],
+      placeholder: match[0],
+      dataType: code === 's' ? 'string' : code === 'd' ? 'number' : code === 'b' ? 'boolean' : 'component',
+      typeName: match[2]
+    })
+    cursor = match.index + match[0].length
+  }
+  if (cursor < spec.length) tokens.push({ kind: 'text', text: spec.slice(cursor) })
+  return tokens
+}
+
+export const createBlockInstance = (definition: BlockDefinition): BlockInstance => ({
+  id: makeId('block'),
+  definitionId: definition.id,
+  fields: Object.fromEntries(definition.inputs.filter((item) => item.kind === 'field').map((item) => [item.id, item.defaultValue ?? ''])),
+  inputs: Object.fromEntries(definition.inputs.filter((item) => item.kind !== 'field').map((item) => [item.id, null])),
+  nextId: null,
+  x: 80,
+  y: 80,
+  mutation: {}
+})
+
+const normalizeStringArray = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+
+export const normalizeProgrammingModel = (
+  value: unknown,
+  activityIds: Array<{ id: string; name?: string }> = []
+): ProgrammingProjectModel => {
+  const defaults = createDefaultProgrammingModel(activityIds)
+  if (!value || typeof value !== 'object') return defaults
+  const raw = value as Partial<ProgrammingProjectModel>
+  const byId = <T extends { id: string }>(items: unknown, fallback: T[]): T[] => {
+    if (!Array.isArray(items)) return fallback
+    return items.filter((item): item is T => Boolean(item && typeof item === 'object' && typeof (item as T).id === 'string'))
+  }
+  const normalizedActivities: Record<string, ActivityProgrammingState> = {}
+  const rawActivities = raw.activities && typeof raw.activities === 'object' ? raw.activities : {}
+  for (const item of activityIds) {
+    const existing = (rawActivities as Record<string, any>)[item.id]
+    normalizedActivities[item.id] = {
+      activityId: item.id,
+      componentInstances: Array.isArray(existing?.componentInstances) ? existing.componentInstances.filter((instance: any) => instance && typeof instance.id === 'string' && typeof instance.definitionId === 'string' && typeof instance.instanceName === 'string') : [],
+      eventInstances: Array.isArray(existing?.eventInstances) ? existing.eventInstances.filter((instance: any) => instance && typeof instance.id === 'string' && typeof instance.eventDefinitionId === 'string' && typeof instance.ownerId === 'string').map((instance: any) => ({ ...instance, rootBlockId: typeof instance.rootBlockId === 'string' ? instance.rootBlockId : null })) : [],
+      blocks: existing?.blocks && typeof existing.blocks === 'object' && !Array.isArray(existing.blocks) ? existing.blocks as Record<string, BlockInstance> : {}
+    }
+  }
+  const componentDefinitions = byId(raw.componentDefinitions, defaults.componentDefinitions)
+  const eventDefinitions = byId(raw.eventDefinitions, defaults.eventDefinitions)
+  const eventGroups = byId(raw.eventGroups, defaults.eventGroups).map((group) => ({ ...group, eventDefinitionIds: normalizeStringArray(group.eventDefinitionIds) }))
+  const knownEventIds = new Set(eventDefinitions.map((event) => event.id))
+  for (const group of eventGroups) group.eventDefinitionIds = group.eventDefinitionIds.filter((id) => knownEventIds.has(id))
+  const palettes = byId(raw.palettes, defaults.palettes)
+  const paletteIds = new Set(palettes.map((item) => item.id))
+  const blockDefinitions = byId(raw.blockDefinitions, defaults.blockDefinitions)
+    .filter((item) => paletteIds.has(item.paletteId))
+    .map((item) => ({ ...item, inputs: Array.isArray(item.inputs) ? item.inputs : [], imports: normalizeStringArray(item.imports), dependencies: normalizeStringArray(item.dependencies) }))
+  const collections = Array.isArray(raw.collections) ? raw.collections.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').map((item: any) => ({
+    ...item,
+    parameters: Array.isArray(item.parameters) ? item.parameters : [],
+    blocks: item.blocks && typeof item.blocks === 'object' ? item.blocks : {},
+    rootBlockId: typeof item.rootBlockId === 'string' ? item.rootBlockId : null
+  })) : []
+  return {
+    schemaVersion: 2,
+    palettes,
+    blockDefinitions,
+    componentDefinitions,
+    eventGroups,
+    eventDefinitions,
+    activities: normalizedActivities,
+    collections
+  }
+}
+
+export const validateBlockWorkspace = (
+  rootBlockId: string | null,
+  blocks: Record<string, BlockInstance>,
+  definitions: BlockDefinition[]
+): BlockValidationIssue[] => {
+  const issues: BlockValidationIssue[] = []
+  const definitionById = new Map(definitions.map((item) => [item.id, item]))
+  const parentByChild = new Map<string, string>()
+  const visiting = new Set<string>()
+  const visited = new Set<string>()
+
+  const visit = (blockId: string, parentId?: string, expectedType?: BlockValueType, expectedKind?: BlockInputKind) => {
+    const instance = blocks[blockId]
+    if (!instance) {
+      issues.push({ code: 'missing-block', message: 'A connection points to a block that does not exist.', blockId: parentId })
+      return
+    }
+    if (parentId) {
+      const previous = parentByChild.get(blockId)
+      if (previous && previous !== parentId) issues.push({ code: 'multiple-parents', message: 'A block cannot be connected to more than one input.', blockId })
+      parentByChild.set(blockId, parentId)
+    }
+    if (visiting.has(blockId)) {
+      issues.push({ code: 'cycle', message: 'A connection cycle was found. Use a loop block instead of connecting a block back to itself.', blockId })
+      return
+    }
+    if (visited.has(blockId)) return
+    visiting.add(blockId)
+    const definition = definitionById.get(instance.definitionId)
+    if (!definition) {
+      issues.push({ code: 'unknown-definition', message: 'This block uses a definition that no longer exists.', blockId })
+      visiting.delete(blockId)
+      return
+    }
+    if (expectedKind === 'statement' && definition.kind !== 'statement') issues.push({ code: 'wrong-kind', message: 'A value block cannot be connected to a statement input.', blockId, inputId: parentId })
+    if (expectedKind === 'value' && definition.kind !== 'value') issues.push({ code: 'wrong-kind', message: 'A statement block cannot be connected to a value input.', blockId, inputId: parentId })
+    if (expectedType && expectedType !== 'any' && definition.outputType && definition.outputType !== expectedType && definition.outputType !== 'any') {
+      issues.push({ code: 'type-mismatch', message: 'Expected ' + expectedType + ' but received ' + definition.outputType + '.', blockId, inputId: parentId })
+    }
+    for (const inputDefinition of definition.inputs) {
+      const childId = instance.inputs[inputDefinition.id]
+      if (inputDefinition.kind !== 'field' && inputDefinition.required && !childId) issues.push({ code: 'missing-input', message: 'Connect a value or statement to "' + inputDefinition.label + '".', blockId, inputId: inputDefinition.id })
+      if (childId) visit(childId, blockId, inputDefinition.dataType, inputDefinition.kind)
+    }
+    if (instance.nextId) {
+      if (!definition.nextStatement) issues.push({ code: 'no-next-connection', message: 'This block does not accept a following statement.', blockId })
+      else visit(instance.nextId, blockId, 'void', 'statement')
+    }
+    visiting.delete(blockId)
+    visited.add(blockId)
+  }
+
+  if (rootBlockId) visit(rootBlockId)
+  return issues
+}
+
+const javaString = (value: string) => '"' + value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t') + '"'
+const javaIdentifier = (value: string, fallback = 'value') => {
+  const cleaned = value.replace(/[^A-Za-z0-9_$]/g, '_')
+  return /^[A-Za-z_$]/.test(cleaned) ? cleaned : fallback
+}
+
+export const compileBlockWorkspace = (
+  rootBlockId: string | null,
+  blocks: Record<string, BlockInstance>,
+  definitions: BlockDefinition[]
+): BlockCompilationResult => {
+  const errors = validateBlockWorkspace(rootBlockId, blocks, definitions)
+  const imports = new Set<string>()
+  const definitionById = new Map(definitions.map((item) => [item.id, item]))
+  const compiling = new Set<string>()
+  const compileExpression = (blockId: string): string => {
+    if (compiling.has(blockId)) return '/* cyclic expression */ null'
+    const instance = blocks[blockId]
+    const definition = instance && definitionById.get(instance.definitionId)
+    if (!instance || !definition) return 'null'
+    compiling.add(blockId)
+    definition.imports.forEach((item) => imports.add(item))
+    const values: Record<string, string> = {}
+    for (const item of definition.inputs) {
+      const childId = instance.inputs[item.id]
+      if (item.kind === 'value' && childId) values[item.id] = compileExpression(childId)
+      else values[item.id] = compileField(item, instance.fields[item.id] ?? item.defaultValue ?? '')
+    }
+    const output = applyTemplate(definition.codeTemplate, values)
+    compiling.delete(blockId)
+    return output.trim() || 'null'
+  }
+  const compileStack = (rootId: string | null, depth = 0): string => {
+    if (!rootId || depth > 100) return ''
+    const lines: string[] = []
+    const chainSeen = new Set<string>()
+    let currentId: string | null = rootId
+    while (currentId) {
+      if (chainSeen.has(currentId)) {
+        errors.push({ code: 'cycle', message: 'A statement chain contains a cycle.', blockId: currentId })
+        break
+      }
+      chainSeen.add(currentId)
+      const instance = blocks[currentId]
+      const definition = instance && definitionById.get(instance.definitionId)
+      if (!instance || !definition) break
+      definition.imports.forEach((item) => imports.add(item))
+      const values: Record<string, string> = {}
+      for (const item of definition.inputs) {
+        const childId = instance.inputs[item.id]
+        if (item.kind === 'statement') values[item.id] = compileStack(childId, depth + 1)
+        else if (item.kind === 'value' && childId) values[item.id] = compileExpression(childId)
+        else values[item.id] = compileField(item, instance.fields[item.id] ?? item.defaultValue ?? '')
+      }
+      values.loopIndex = javaIdentifier('repeatIndex_' + instance.id.replace(/[^a-zA-Z0-9]/g, '_'))
+      values.variableType = 'Object'
+      lines.push(applyTemplate(definition.codeTemplate, values))
+      currentId = instance.nextId
+    }
+    return lines.filter(Boolean).map((line) => line.split('\n').map((part) => '  '.repeat(depth + 1) + part).join('\n')).join('\n')
+  }
+  const code = compileStack(rootBlockId).trim()
+  return { code, imports: [...imports].sort(), errors }
+}
+
+const compileField = (definition: BlockInputDefinition, value: string): string => {
+  if (definition.dataType === 'string') return javaString(value)
+  if (definition.dataType === 'number') return /^-?\d+(?:\.\d+)?$/.test(value.trim()) ? value.trim() : '0'
+  if (definition.dataType === 'boolean') return value === 'false' ? 'false' : 'true'
+  if (definition.dataType === 'component' || definition.dataType === 'view') return javaIdentifier(value)
+  return value || 'null'
+}
+
+const applyTemplate = (template: string, values: Record<string, string>): string => {
+  let result = template
+  for (const [key, value] of Object.entries(values)) result = result.replaceAll('{{' + key + '}}', value)
+  return result
+}
+
+export const compileEventTemplate = (definition: EventDefinition, body: string, owner = 'this'): string => {
+  let template = definition.codeTemplate
+  if (template.includes('{{owner}}')) template = template.replaceAll('{{owner}}', owner)
+  if (template.includes('{{body}}')) return template.replaceAll('{{body}}', body)
+  return template.replace('%s', body)
+}
+
+export interface ResolvedComponentRequirements {
+  imports: string[]
+  dependencies: string[]
+  declarations: string[]
+  initialization: string[]
+  cleanup: string[]
+}
+
+export const resolveComponentRequirements = (
+  instances: ActivityComponentInstance[],
+  definitions: ComponentDefinition[]
+): ResolvedComponentRequirements => {
+  const byId = new Map(definitions.map((item) => [item.id, item]))
+  const imports = new Set<string>()
+  const dependencies = new Set<string>()
+  const declarations: string[] = []
+  const initialization: string[] = []
+  const cleanup: string[] = []
+  for (const instance of instances) {
+    const definition = byId.get(instance.definitionId)
+    if (!definition) continue
+    definition.imports.forEach((item) => imports.add(item))
+    definition.dependencies.forEach((item) => dependencies.add(item))
+    const values = { instanceName: javaIdentifier(instance.instanceName), variableTypeName: definition.variableTypeName, typeName: definition.typeName, buildClass: definition.buildClass }
+    if (definition.variableDeclaration.trim()) declarations.push(applyTemplate(definition.variableDeclaration, values))
+    if (definition.additionalVariables.trim()) declarations.push(applyTemplate(definition.additionalVariables, values))
+    if (definition.defineAdditionalVariables.trim()) declarations.push(applyTemplate(definition.defineAdditionalVariables, values))
+    if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values))
+    if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values))
+  }
+  return { imports: [...imports].sort(), dependencies: [...dependencies].sort(), declarations, initialization, cleanup }
+}
