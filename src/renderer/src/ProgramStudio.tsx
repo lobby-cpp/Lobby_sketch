@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowDown, ArrowUp, Blocks, Braces, ChevronRight, Component as ComponentIcon,
   FileCode2, Layers3, Plus, Save, Trash2, Workflow, X
@@ -107,6 +107,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   const [procedureDescription, setProcedureDescription] = useState('')
   const [procedureParameters, setProcedureParameters] = useState('')
   const [procedureReturnType, setProcedureReturnType] = useState<BlockValueType>('void')
+  const [procedureBlockToAdd, setProcedureBlockToAdd] = useState('')
   const [newPaletteName, setNewPaletteName] = useState('')
   const [newPaletteColor, setNewPaletteColor] = useState('#8C63CB')
   const [componentToAdd, setComponentToAdd] = useState('')
@@ -344,7 +345,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       outputType: procedureReturnType === 'void' ? undefined : procedureReturnType,
       previousStatement: procedureReturnType === 'void',
       nextStatement: procedureReturnType === 'void',
-      codeTemplate: name + '(' + parameters.map((item) => '{{' + item.id + '}}').join(', ') + ')' + (procedureReturnType === 'void' ? ';' : ''),
+      codeTemplate: name.replace(/[^A-Za-z0-9_$]/g, '_') + '(' + parameters.map((item) => '{{' + item.id + '}}').join(', ') + ')' + (procedureReturnType === 'void' ? ';' : ''),
       imports: [], dependencies: []
     }
     const palettes = model.palettes.some((item) => item.id === customPaletteId)
@@ -355,6 +356,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     setProcedureName('')
     setProcedureDescription('')
     setProcedureParameters('')
+    setProcedureReturnType('void')
     setNotice('Custom block saved to project collections.')
   }
   const addBlockToStack = (definitionId: string, parentId?: string, inputId?: string) => {
@@ -389,6 +391,82 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       return { ...current, blocks, eventInstances: nextEventInstances }
     })
   }
+  const addProcedureStatement = (procedureId: string, definitionId: string) => {
+    const definition = model.blockDefinitions.find((item) => item.id === definitionId)
+    const procedure = model.collections.find((item) => item.id === procedureId)
+    if (!definition || !procedure || definition.kind !== 'statement') return
+    const instance = createBlockInstance(definition)
+    const blocks = { ...procedure.blocks, [instance.id]: instance }
+    let rootBlockId = procedure.rootBlockId
+    if (!rootBlockId) rootBlockId = instance.id
+    else {
+      let tailId = rootBlockId
+      const seen = new Set<string>()
+      while (blocks[tailId]?.nextId && !seen.has(tailId)) {
+        seen.add(tailId)
+        tailId = blocks[tailId].nextId!
+      }
+      if (blocks[tailId]) blocks[tailId] = { ...blocks[tailId], nextId: instance.id }
+    }
+    commit({ ...model, collections: model.collections.map((item) => item.id === procedureId
+      ? { ...item, rootBlockId, blocks, updatedAt: new Date().toISOString() }
+      : item) })
+    setNotice(definition.name + ' added to ' + procedure.name + '.')
+  }
+  const updateProcedureBlock = (procedureId: string, blockId: string, patch: Partial<BlockInstance>) => {
+    commit({ ...model, collections: model.collections.map((item) => item.id !== procedureId ? item : ({
+      ...item, blocks: { ...item.blocks, [blockId]: { ...item.blocks[blockId], ...patch } }, updatedAt: new Date().toISOString()
+    })) })
+  }
+  const renderProcedureStack = (procedure: CustomProcedureDefinition, rootId: string | null, visited = new Set<string>()): ReactNode => {
+    if (!rootId) return null
+    if (visited.has(rootId)) return <div className="ps-error">Procedure body contains a connection cycle.</div>
+    const nextVisited = new Set(visited).add(rootId)
+    const instance = procedure.blocks[rootId]
+    const definition = instance && model.blockDefinitions.find((item) => item.id === instance.definitionId)
+    if (!instance || !definition) return <div className="ps-error">Missing block in procedure body.</div>
+    return <Fragment key={rootId}>
+      <article className="ps-instance" style={{ borderLeftColor: definition.color }}>
+        <header><strong>{definition.name}</strong><code>{definition.opcode}</code></header>
+        {definition.inputs.filter((item) => item.kind === 'field').map((item) => <label className="ps-instance-input" key={item.id}>
+          <span>{item.label}</span><input value={instance.fields[item.id] ?? item.defaultValue ?? ''} onChange={(event) => updateProcedureBlock(procedure.id, rootId, { fields: { ...instance.fields, [item.id]: event.target.value } })} />
+        </label>)}
+        {definition.inputs.filter((item) => item.kind === 'value').map((item) => {
+          const childId = instance.inputs[item.id]
+          const child = childId ? procedure.blocks[childId] : undefined
+          const childDefinition = child ? model.blockDefinitions.find((candidate) => candidate.id === child.definitionId) : undefined
+          const candidates = model.blockDefinitions.filter((candidate) => candidate.kind === 'value' && (item.dataType === 'any' || candidate.outputType === item.dataType || candidate.outputType === 'any'))
+          return <div className="ps-connected-input" key={item.id}><span>{item.label}<small>{item.dataType}</small></span>
+            {childDefinition && child ? <div className="ps-connected-block"><b>{childDefinition.name}</b><button onClick={() => updateProcedureBlock(procedure.id, rootId, { inputs: { ...instance.inputs, [item.id]: null } })}><X size={12}/></button></div> :
+              <select value="" onChange={(event) => {
+                const candidate = model.blockDefinitions.find((definitionItem) => definitionItem.id === event.target.value)
+                if (!candidate) return
+                const valueInstance = createBlockInstance(candidate)
+                commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({
+                  ...item, blocks: { ...item.blocks, [valueInstance.id]: valueInstance, [rootId]: { ...item.blocks[rootId], inputs: { ...item.blocks[rootId].inputs, [item.id]: valueInstance.id } } }, updatedAt: new Date().toISOString()
+                })) })
+              }}><option value="">Connect value…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}
+            {childDefinition && child && childDefinition.inputs.filter((inputItem) => inputItem.kind === 'field').map((field) => <label className="ps-instance-input" key={field.id}><span>{field.label}</span><input value={child.fields[field.id] ?? field.defaultValue ?? ''} onChange={(event) => {
+              const updatedChild = { ...child, fields: { ...child.fields, [field.id]: event.target.value } }
+              commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({ ...item, blocks: { ...item.blocks, [child.id]: updatedChild } })) })
+            }}/></label>)}
+          </div>
+        })}
+        {definition.inputs.filter((item) => item.kind === 'statement').map((item) => <div className="ps-nested-input" key={item.id}><div><span>{item.label}</span><small>nested statement stack</small></div><select value="" onChange={(event) => {
+          const candidate = model.blockDefinitions.find((definitionItem) => definitionItem.id === event.target.value && definitionItem.kind === 'statement')
+          if (!candidate) return
+          const nested = createBlockInstance(candidate)
+          commit({ ...model, collections: model.collections.map((item) => item.id !== procedure.id ? item : ({
+            ...item, blocks: { ...item.blocks, [nested.id]: nested, [rootId]: { ...item.blocks[rootId], inputs: { ...item.blocks[rootId].inputs, [item.id]: nested.id } } }
+          })) })
+        }}><option value="">Add nested block…</option>{model.blockDefinitions.filter((candidate) => candidate.kind === 'statement').map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>
+          {instance.inputs[item.id] && renderProcedureStack(procedure, instance.inputs[item.id], nextVisited)}
+        </div>)}
+      </article>
+      {instance.nextId && renderProcedureStack(procedure, instance.nextId, nextVisited)}
+    </Fragment>
+  }
+
   const updateBlockInstance = (blockId: string, patch: Partial<BlockInstance>) => {
     updateActivity((current) => ({ ...current, blocks: { ...current.blocks, [blockId]: { ...current.blocks[blockId], ...patch } } }))
   }
@@ -419,7 +497,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     if (workspaceEventId === id) setWorkspaceEventId(eventInstances.find((item) => item.id !== id)?.id ?? '')
   }
 
-  const tabs: Array<{ id: StudioSection; label: string; icon: React.ReactNode }> = [
+  const tabs: Array<{ id: StudioSection; label: string; icon: ReactNode }> = [
     { id: 'palettes', label: 'Palettes', icon: <Layers3 size={15} /> },
     { id: 'blocks', label: 'Blocks', icon: <Blocks size={15} /> },
     { id: 'components', label: 'Components', icon: <ComponentIcon size={15} /> },
@@ -428,7 +506,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     { id: 'workspace', label: 'Workspace', icon: <Workflow size={15} /> }
   ]
 
-  const renderStack = (rootId: string | null, depth = 0, visited = new Set<string>()): React.ReactNode => {
+  const renderStack = (rootId: string | null, depth = 0, visited = new Set<string>()): ReactNode => {
     if (!rootId) return null
     if (visited.has(rootId)) return <div className="ps-error">Connection cycle detected.</div>
     const nextVisited = new Set(visited).add(rootId)
@@ -592,14 +670,19 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             {fieldLabel('Parameters (comma-separated name:type, e.g. path:string, count:number)', procedureParameters, setProcedureParameters)}
           </div>
           {selectedProcedure && <div className="ps-code-summary"><b>Selected collection block: {selectedProcedure.name}</b><small>{selectedProcedure.description || 'No description'} · {selectedProcedure.parameters.map((item) => item.name + ': ' + item.dataType).join(', ') || 'No parameters'}</small><small>Its call block is in the “My Blocks” palette and is available in every activity workspace.</small></div>}
+          {selectedProcedure && <div className="ps-procedure-body">
+            <div className="ps-detail-heading"><div><h3>Procedure body</h3><p>These statements are compiled into the reusable Java method.</p></div></div>
+            <div className="ps-procedure-add"><select value={procedureBlockToAdd} onChange={(event) => setProcedureBlockToAdd(event.target.value)}><option value="">Choose statement…</option>{model.blockDefinitions.filter((item) => item.kind === 'statement').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={() => { if (procedureBlockToAdd) addProcedureStatement(selectedProcedure.id, procedureBlockToAdd) }} disabled={!procedureBlockToAdd}><Plus size={13}/> Add statement</button></div>
+            <div className="ps-workspace-canvas">{selectedProcedure.rootBlockId ? renderProcedureStack(selectedProcedure, selectedProcedure.rootBlockId) : <div className="ps-empty">This custom block has no body yet. Add statement blocks above.</div>}</div>
+          </div>}
           <div className="ps-subheading">PROJECT COLLECTIONS</div>{model.collections.length === 0 ? <div className="ps-empty">No custom blocks have been saved yet.</div> : model.collections.map((item) => <div className="ps-procedure-row" key={item.id}><div><b>{item.name}</b><small>{item.parameters.length} input(s) · {item.returnType} return</small></div><button onClick={() => { const def = model.blockDefinitions.find((block) => block.id === 'call-' + item.id); if (def) { selectBlock(def); setSection('blocks') } }}><ChevronRight size={14} /> Edit call block</button></div>)}
         </div>
       </div>}
 
       {section === 'workspace' && <div className="ps-workspace">
         <aside className="ps-workspace-sidebar"><div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
-          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? "ps-workspace-event active" : "ps-workspace-event"} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}><b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b><small>{instance.ownerId}</small><span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span></button>)}
-          <div className="ps-attach-row vertical"><select value={eventToAdd} onChange={(event) => setEventToAdd(event.target.value)}><option value="">Choose event definition…</option>{model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button></div>
+          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}><b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b><small>{instance.ownerId}</small><span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span></button>)}
+          <div className="ps-attach-row vertical"><select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}><option value="">Choose event definition…</option>{model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button></div>
           <div className="ps-divider" /><div className="ps-panel-heading">BLOCKS</div>
           <select value={blockToAdd} onChange={(event) => setBlockToAdd(event.target.value)}><option value="">Choose statement block…</option>{model.blockDefinitions.filter((item) => item.kind === 'statement').map((item) => <option key={item.id} value={item.id}>{item.name} · {model.palettes.find((palette) => palette.id === item.paletteId)?.name}</option>)}</select>
           <button className="ps-primary ps-add-stack" onClick={() => { if (blockToAdd) addBlockToStack(blockToAdd) }} disabled={!blockToAdd || !selectedEventInstance}><Plus size={14} /> Add to event stack</button>
