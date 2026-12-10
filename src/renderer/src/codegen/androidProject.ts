@@ -349,7 +349,7 @@ if (-not $java) {
 }
 
 $versionText = (& java -version 2>&1 | Out-String)
-if ($versionText -match 'version "?(\d+)') {
+if ($versionText -match 'version "?([0-9]+)') {
     if ([int]$Matches[1] -lt 17) { throw "Java 17 or newer is required. Found: $versionText" }
 }
 
@@ -364,6 +364,9 @@ if (-not (Test-Path (Join-Path $latestTools "bin\\sdkmanager.bat"))) {
     $extract = Join-Path $env:TEMP ("lobbydroid-android-tools-" + [guid]::NewGuid().ToString("N"))
     Write-Host "Downloading official Android command-line tools..."
     Invoke-WebRequest -UseBasicParsing -Uri $downloadUrl -OutFile $archive
+    $expectedSha256 = "90ae805d20434428bffcb699c290860f19bb5f66a67e6b330067e3de801fb04a"
+    $actualSha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256) { throw "Android command-line tools checksum verification failed. Delete $archive and try again." }
     Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
     $sourceTools = Join-Path $extract "cmdline-tools"
     if (-not (Test-Path $sourceTools)) { throw "The downloaded Android tools archive did not contain cmdline-tools." }
