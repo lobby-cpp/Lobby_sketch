@@ -125,8 +125,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   const selectedEventDefinition = model.eventDefinitions.find((item) => item.id === selectedEventDefinitionId)
   const selectedProcedure = model.collections.find((item) => item.id === selectedProcedureId)
   const eventInstances = activity.eventInstances
-  const selectedEventInstanceId = eventInstances[0]?.id ?? ''
-  const selectedEventInstance = eventInstances.find((item) => item.id === selectedEventInstanceId)
+  const [workspaceEventId, setWorkspaceEventId] = useState(eventInstances[0]?.id ?? '')
+  const selectedEventInstance = eventInstances.find((item) => item.id === workspaceEventId) ?? eventInstances[0]
   const selectedEventDef = selectedEventInstance
     ? model.eventDefinitions.find((item) => item.id === selectedEventInstance.eventDefinitionId)
     : undefined
@@ -308,6 +308,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       rootBlockId: null
     }
     updateActivity((current) => ({ ...current, eventInstances: [...current.eventInstances, instance] }))
+    setWorkspaceEventId(instance.id)
     setNotice(definition.name + ' added to ' + activityName + '.')
   }
   const createProcedure = () => {
@@ -366,6 +367,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     const instance = createBlockInstance(definition)
     updateActivity((current) => {
       const blocks = { ...current.blocks, [instance.id]: instance }
+      let nextEventInstances = current.eventInstances
       if (parentId && inputId) {
         const parent = blocks[parentId]
         if (!parent) return current
@@ -373,7 +375,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       } else if (selectedEventInstance) {
         const activeInstance = current.eventInstances.find((item) => item.id === selectedEventInstance.id)
         if (activeInstance && !activeInstance.rootBlockId) {
-          current.eventInstances = current.eventInstances.map((item) => item.id === activeInstance.id ? { ...item, rootBlockId: instance.id } : item)
+          nextEventInstances = current.eventInstances.map((item) => item.id === activeInstance.id ? { ...item, rootBlockId: instance.id } : item)
         } else if (activeInstance) {
           let tailId = activeInstance.rootBlockId
           const seen = new Set<string>()
@@ -384,7 +386,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
           if (tailId && blocks[tailId]) blocks[tailId] = { ...blocks[tailId], nextId: instance.id }
         }
       }
-      return { ...current, blocks }
+      return { ...current, blocks, eventInstances: nextEventInstances }
     })
   }
   const updateBlockInstance = (blockId: string, patch: Partial<BlockInstance>) => {
@@ -414,6 +416,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   }
   const deleteEventInstance = (id: string) => {
     updateActivity((current) => ({ ...current, eventInstances: current.eventInstances.filter((item) => item.id !== id) }))
+    if (workspaceEventId === id) setWorkspaceEventId(eventInstances.find((item) => item.id !== id)?.id ?? '')
   }
 
   const tabs: Array<{ id: StudioSection; label: string; icon: React.ReactNode }> = [
@@ -514,9 +517,9 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             {fieldLabel('Spec', blockDraft.spec, (value) => setBlockDraft({ ...blockDraft, spec: value }))}
             <div className="ps-spec-preview"><span>BLOCK PREVIEW</span><div style={{ background: blockDraft.color }}>{parseBlockSpec(blockDraft.spec).map((token, index) => token.kind === 'text' ? <span key={index}>{token.text}</span> : <i key={index}>{token.placeholder}</i>)}</div><button onClick={addInputFromSpec}>Rebuild inputs from spec placeholders</button></div>
             <div className="ps-full"><div className="ps-subheading">PARAMETERS / INPUT SOCKETS</div>{blockDraft.inputs.map((item, index) => <div className="ps-input-editor" key={item.id}><input aria-label="Input name" value={item.label} onChange={(event) => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.map((input, i) => i === index ? { ...input, label: event.target.value, name: event.target.value } : input) })} /><select aria-label="Input kind" value={item.kind} onChange={(event) => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.map((input, i) => i === index ? { ...input, kind: event.target.value as BlockInputDefinition['kind'] } : input) })}><option value="field">Field</option><option value="value">Value socket</option><option value="statement">Statement stack</option></select><select aria-label="Input data type" value={item.dataType} onChange={(event) => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.map((input, i) => i === index ? { ...input, dataType: event.target.value as BlockValueType } : input) })}>{valueTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select><button onClick={() => setBlockDraft({ ...blockDraft, inputs: blockDraft.inputs.filter((_, i) => i !== index) })} title="Remove input"><Trash2 size={13} /></button></div>)}<button className="ps-text-button" onClick={() => setBlockDraft({ ...blockDraft, inputs: [...blockDraft.inputs, { id: 'input-' + Date.now().toString(36), name: 'input', label: 'Input', kind: 'field', dataType: 'string', defaultValue: '', required: false }] })}><Plus size={13} /> Add parameter</button></div>
-            {fieldLabel('Embedded code template (use {{inputId}} placeholders)', blockDraft.codeTemplate, (value) => setBlockDraft({ ...blockDraft, codeTemplate: value }, true), true)}
-            {fieldLabel('Java imports (one per line)', blockDraft.imports.join('\n'), (value) => setBlockDraft({ ...blockDraft, imports: splitLines(value) }, true), true)}
-            {fieldLabel('Dependencies (one per line)', blockDraft.dependencies.join('\n'), (value) => setBlockDraft({ ...blockDraft, dependencies: splitLines(value) }, true), true)}
+            {fieldLabel('Embedded code template (use {{inputId}} placeholders)', blockDraft.codeTemplate, (value) => setBlockDraft({ ...blockDraft, codeTemplate: value }), true)}
+            {fieldLabel('Java imports (one per line)', blockDraft.imports.join('\n'), (value) => setBlockDraft({ ...blockDraft, imports: splitLines(value) }), true)}
+            {fieldLabel('Dependencies (one per line)', blockDraft.dependencies.join('\n'), (value) => setBlockDraft({ ...blockDraft, dependencies: splitLines(value) }), true)}
           </div>
         </div>
       </div>}
@@ -540,13 +543,13 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             {fieldLabel('Type class', componentDraft.typeClass, (value) => setComponentDraft({ ...componentDraft, typeClass: value }))}
             {fieldLabel('Description', componentDraft.description, (value) => setComponentDraft({ ...componentDraft, description: value }))}
             {fieldLabel('Documentation URL', componentDraft.documentUrl, (value) => setComponentDraft({ ...componentDraft, documentUrl: value }))}
-            {fieldLabel('Additional variables', componentDraft.additionalVariables, (value) => setComponentDraft({ ...componentDraft, additionalVariables: value }, true), true)}
-            {fieldLabel('Define additional variables', componentDraft.defineAdditionalVariables, (value) => setComponentDraft({ ...componentDraft, defineAdditionalVariables: value }, true), true)}
-            {fieldLabel('Variable declaration template', componentDraft.variableDeclaration, (value) => setComponentDraft({ ...componentDraft, variableDeclaration: value }, true), true)}
-            {fieldLabel('Initialization template', componentDraft.initializationTemplate, (value) => setComponentDraft({ ...componentDraft, initializationTemplate: value }, true), true)}
-            {fieldLabel('Cleanup template', componentDraft.cleanupTemplate, (value) => setComponentDraft({ ...componentDraft, cleanupTemplate: value }, true), true)}
-            {fieldLabel('Imports (one per line)', componentDraft.imports.join('\n'), (value) => setComponentDraft({ ...componentDraft, imports: splitLines(value) }, true), true)}
-            {fieldLabel('Dependencies (one per line)', componentDraft.dependencies.join('\n'), (value) => setComponentDraft({ ...componentDraft, dependencies: splitLines(value) }, true), true)}
+            {fieldLabel('Additional variables', componentDraft.additionalVariables, (value) => setComponentDraft({ ...componentDraft, additionalVariables: value }), true)}
+            {fieldLabel('Define additional variables', componentDraft.defineAdditionalVariables, (value) => setComponentDraft({ ...componentDraft, defineAdditionalVariables: value }), true)}
+            {fieldLabel('Variable declaration template', componentDraft.variableDeclaration, (value) => setComponentDraft({ ...componentDraft, variableDeclaration: value }), true)}
+            {fieldLabel('Initialization template', componentDraft.initializationTemplate, (value) => setComponentDraft({ ...componentDraft, initializationTemplate: value }), true)}
+            {fieldLabel('Cleanup template', componentDraft.cleanupTemplate, (value) => setComponentDraft({ ...componentDraft, cleanupTemplate: value }), true)}
+            {fieldLabel('Imports (one per line)', componentDraft.imports.join('\n'), (value) => setComponentDraft({ ...componentDraft, imports: splitLines(value) }), true)}
+            {fieldLabel('Dependencies (one per line)', componentDraft.dependencies.join('\n'), (value) => setComponentDraft({ ...componentDraft, dependencies: splitLines(value) }), true)}
           </div>
           <div className="ps-code-summary"><b>Resolved requirements for this activity</b><small>{componentRequirements.imports.length} imports · {componentRequirements.dependencies.length} dependencies · {componentRequirements.declarations.length} declarations</small></div>
         </div>
@@ -568,8 +571,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             {fieldLabel('Owner type', eventDraft.ownerType, (value) => setEventDraft({ ...eventDraft, ownerType: value }))}
             {fieldLabel('Description', eventDraft.description, (value) => setEventDraft({ ...eventDraft, description: value }))}
             {fieldLabel('Event spec', eventDraft.spec, (value) => setEventDraft({ ...eventDraft, spec: value }))}
-            {fieldLabel('Event code template (%s is replaced by generated block code)', eventDraft.codeTemplate, (value) => setEventDraft({ ...eventDraft, codeTemplate: value }, true), true)}
-            {fieldLabel('Imports (one per line)', eventDraft.imports.join('\n'), (value) => setEventDraft({ ...eventDraft, imports: splitLines(value) }, true), true)}
+            {fieldLabel('Event code template (%s is replaced by generated block code)', eventDraft.codeTemplate, (value) => setEventDraft({ ...eventDraft, codeTemplate: value }), true)}
+            {fieldLabel('Imports (one per line)', eventDraft.imports.join('\n'), (value) => setEventDraft({ ...eventDraft, imports: splitLines(value) }), true)}
           </div>
           <div className="ps-attach-row"><label>Attach event to activity<select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); setEventOwnerToAdd('') }}><option value="">Choose an event definition…</option>{model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name} · {model.eventGroups.find((group) => group.id === item.groupId)?.name}</option>)}</select></label><label>Owner<select value={eventOwnerToAdd} onChange={(event) => setEventOwnerToAdd(event.target.value)}><option value="">Automatic / choose…</option>{selectedEventOwnerOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}{screenComponents.map((item) => <option key={item.id} value={item.id}>{item.androidId || item.text || item.kind}</option>)}</select></label><button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Attach</button></div>
           <div className="ps-code-summary"><b>Events attached to {activityName}</b>{eventInstances.map((item) => <div key={item.id}><span>{model.eventDefinitions.find((definition) => definition.id === item.eventDefinitionId)?.name ?? 'Unknown event'}</span><button onClick={() => deleteEventInstance(item.id)} title="Remove event"><Trash2 size={13} /></button></div>)}</div>
@@ -595,7 +598,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
 
       {section === 'workspace' && <div className="ps-workspace">
         <aside className="ps-workspace-sidebar"><div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
-          {eventInstances.map((instance) => <div className="ps-workspace-event" key={instance.id}><b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b><small>{instance.ownerId}</small><button onClick={() => deleteEventInstance(instance.id)} title="Remove event"><Trash2 size={12} /></button></div>)}
+          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? "ps-workspace-event active" : "ps-workspace-event"} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}><b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b><small>{instance.ownerId}</small><span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span></button>)}
           <div className="ps-attach-row vertical"><select value={eventToAdd} onChange={(event) => setEventToAdd(event.target.value)}><option value="">Choose event definition…</option>{model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button></div>
           <div className="ps-divider" /><div className="ps-panel-heading">BLOCKS</div>
           <select value={blockToAdd} onChange={(event) => setBlockToAdd(event.target.value)}><option value="">Choose statement block…</option>{model.blockDefinitions.filter((item) => item.kind === 'statement').map((item) => <option key={item.id} value={item.id}>{item.name} · {model.palettes.find((palette) => palette.id === item.paletteId)?.name}</option>)}</select>
