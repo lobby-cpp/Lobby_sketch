@@ -490,10 +490,10 @@ function App() {
 
         <div className="side-label projects-label">PROJECTS <button title="New project" onClick={() => setShowNewProject(true)}><Plus size={15} /></button></div>
         <div className="project-nav">
-          {[...createdProjects, ...recentProjects.map((p) => p.name)].map((name, index) => (
-            <button key={name} className={activeProject === name && view !== 'overview' ? 'project-link chosen' : 'project-link'} onClick={() => openProject(name)}>
-              {index === 0 && createdProjects.includes(name) ? <FolderOpen size={15} /> : <Folder size={15} />}
-              <span>{name}</span><span className="project-dot" />
+          {projects.map((project, index) => (
+            <button key={project.id} className={activeProjectId === project.id && view !== 'overview' ? 'project-link chosen' : 'project-link'} onClick={() => openProject(project.id)}>
+              {activeProjectId === project.id ? <FolderOpen size={15} /> : <Folder size={15} />}
+              <span>{project.name}</span><span className="project-dot" />
             </button>
           ))}
         </div>
@@ -514,17 +514,25 @@ function App() {
         {view === 'overview' ? (
           <section className="dashboard page-enter">
             <div className="welcome-row"><div><div className="eyebrow"><span className="status-dot" /> YOUR CREATIVE WORKSPACE</div><h1>Build apps.<br /><span>Bring ideas to life.</span></h1><p className="welcome-copy">Everything you need to turn a spark of an idea into an Android app.</p></div><div className="hero-art"><div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-phone"><div className="phone-camera" /><div className="phone-screen"><div className="screen-top"><span /><span /></div><div className="screen-card"><div /><div /><div /></div><div className="screen-button" /></div></div><div className="float-chip chip-one"><WandSparkles size={15} /> Visual builder</div><div className="float-chip chip-two"><Zap size={15} /> Instant ideas</div></div></div>
-            <div className="quick-actions"><button className="primary-button" onClick={() => setShowNewProject(true)}><Plus size={17} /> Create new project</button><button className="secondary-button" onClick={() => openProject('My First App')}><FolderOpen size={16} /> Open a project</button><div className="shortcut-hint"><Command size={13} /> Your next big idea starts here</div></div>
+            <div className="quick-actions"><button className="primary-button" onClick={() => setShowNewProject(true)}><Plus size={17} /> Create new project</button><label className="secondary-button import-project-label"><Upload size={15} /> Import project<input type="file" accept=".json,.lobbydroid.json,application/json" onChange={importProjectFile} /></label><div className="shortcut-hint"><Command size={13} /> Your next big idea starts here</div></div>
+            {importError && <div className="workspace-notice"><span>{importError}</span><button onClick={() => setImportError('')} aria-label="Dismiss"><X size={14} /></button></div>}
             <div className="section-heading"><div><h2>Recent projects</h2><p>Pick up right where you left off.</p></div><button className="text-button" onClick={() => setShowNewProject(true)}>View all <ChevronRight size={14} /></button></div>
             <div className="project-grid">
-              {recentProjects.map((project) => <button className="project-card" key={project.name} onClick={() => openProject(project.name)}><div className={`project-art ${project.color}`}><div className="mini-device"><div className="mini-device-top" /><div className="mini-device-content"><span /><span /><span /></div></div><div className="project-art-icon">{project.color === 'violet' ? <Layers3 size={17} /> : project.color === 'blue' ? <Grid2X2 size={17} /> : <Zap size={17} />}</div></div><div className="project-card-info"><div><strong>{project.name}</strong><span>{project.packageName}</span></div><span className="project-updated">{project.updated}</span></div></button>)}
+              {projects.slice(0, 6).map((project, index) => <button className="project-card" key={project.id} onClick={() => openProject(project.id)}><div className={`project-art ${['violet', 'blue', 'orange'][index % 3]}`}><div className="mini-device"><div className="mini-device-top" /><div className="mini-device-content"><span /><span /><span /></div></div><div className="project-art-icon">{index % 3 === 0 ? <Layers3 size={17} /> : index % 3 === 1 ? <Grid2X2 size={17} /> : <Zap size={17} />}</div></div><div className="project-card-info"><div><strong>{project.name}</strong><span>{project.packageName} · {project.screens.length} screens</span></div><span className="project-updated">{formatUpdated(project.updatedAt)}</span></div></button>)}
+              {projects.length === 0 && <div className="empty-projects">No projects yet. Create your first app to get started.</div>}
             </div>
             <div className="bottom-banner"><div className="banner-icon"><Zap size={18} /></div><div><strong>Your toolkit, without the complexity.</strong><p>Design screens visually, connect logic, and generate Android code — all in one place.</p></div><button onClick={() => setView('designer')}>Explore the designer <ChevronRight size={14} /></button></div>
           </section>
         ) : (
           <section className="editor-page page-enter">
-            <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>Bring your app together, one component at a time.</p></div><div className="editor-actions"><button className="secondary-button"><Terminal size={15} /> Build settings</button><button className="primary-button"><Zap size={15} /> Build APK</button></div></div>
+            <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>{activeProjectRecord?.packageName} · {activeProjectRecord?.screens.length ?? 0} screens</p></div><div className="editor-actions"><button className="secondary-button" onClick={renameActiveProject}><Pencil size={14} /> Rename</button><button className="secondary-button" onClick={exportActiveProject}><Download size={14} /> Export</button><button className="secondary-button project-delete-action" onClick={deleteActiveProject}><Trash2 size={14} /> Delete</button></div></div>
             <div className="editor-tabs">{(['designer', 'logic', 'code'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : <Braces size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : 'Code'}</button>)}</div>
+            {view === 'designer' && activeProjectRecord && <div className="screen-manager-bar">
+              <div className="screen-manager-title"><span>SCREENS</span><strong>{activeScreen?.name ?? 'No screen'}</strong></div>
+              <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
+              <div className="screen-manager-actions"><button className="screen-add-button" onClick={() => setShowNewScreen(true)}><Plus size={14} /> New screen</button><button title="Rename screen" onClick={renameActiveScreen} disabled={!activeScreen}><Pencil size={13} /></button><button title="Delete screen" onClick={deleteActiveScreen} disabled={!activeScreen || activeProjectRecord.screens.length <= 1}><Trash2 size={13} /></button></div>
+            </div>}
+            {importError && view !== 'overview' && <div className="workspace-notice"><span>{importError}</span><button onClick={() => setImportError('')} aria-label="Dismiss"><X size={14} /></button></div>}
             {view === 'designer' && <div className="workbench designer-workbench">
               <div className="tool-panel">
                 <div className="panel-title">COMPONENTS <span className="panel-count">{components.length} ITEMS</span></div>
@@ -544,18 +552,18 @@ function App() {
               </div>
 
               <div className="canvas-area">
-                <div className="canvas-toolbar"><span>ACTIVITY_MAIN.XML</span><div><span className="device-select"><Smartphone size={13} /> Pixel 7 <ChevronDown size={12} /></span><span className="zoom-label">100%</span></div></div>
+                <div className="canvas-toolbar"><span>{(activeScreen?.name ?? 'MainActivity').toUpperCase()}.XML</span><div><span className="device-select"><Smartphone size={13} /> Pixel 7 <ChevronDown size={12} /></span><span className="zoom-label">100%</span></div></div>
                 <div className="device-stage" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }} onDrop={handleCanvasDrop}>
                   <div className="device-frame"><div className="device-notch" /><div className="device-content">
                     <div className="preview-status"><span>9:41</span><span>●●●</span></div>
-                    <div className="preview-appbar">My First App <span>⋮</span></div>
+                    <div className="preview-appbar">{activeProject} <span>⋮</span></div>
                     <div className="screen-content" onClick={() => setSelectedComponentId(null)}>
                       {components.filter((item) => !item.parentId).length === 0 && <div className="canvas-empty">Drag components here<br /><span>or choose one from the left panel</span></div>}
                       {components.filter((item) => !item.parentId).map((component) => renderScreenComponent(component))}
                     </div>
                   </div></div>
                 </div>
-                <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{components.length} components · 360 × 800 dp</span></div>
+                <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{activeScreen?.name ?? 'MainActivity'} · {components.length} components · 360 × 800 dp</span></div>
               </div>
 
               <div className="inspector-panel">
@@ -593,7 +601,8 @@ public class MainActivity extends AppCompatActivity {
         )}
       </main>
 
-      {showNewProject && <div className="modal-backdrop" onClick={() => setShowNewProject(false)}><div className="new-project-modal" onClick={(event) => event.stopPropagation()}><div className="modal-icon"><Plus size={20} /></div><h2>Create a project</h2><p>Give your next Android app a name to get started.</p><label htmlFor="project-name">PROJECT NAME</label><input id="project-name" autoFocus value={projectName} onChange={(event) => setProjectName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && createProject()} /><div className="modal-actions"><button className="secondary-button" onClick={() => setShowNewProject(false)}>Cancel</button><button className="primary-button" onClick={createProject} disabled={!projectName.trim()}>Create project <ChevronRight size={15} /></button></div></div></div>}
+      {showNewProject && <div className="modal-backdrop" onClick={() => setShowNewProject(false)}><div className="new-project-modal" onClick={(event) => event.stopPropagation()}><div className="modal-icon"><Plus size={20} /></div><h2>Create a project</h2><p>Give your next Android app a name to get started.</p><label htmlFor="project-name">PROJECT NAME</label><input id="project-name" autoFocus value={projectName} onChange={(event) => setProjectName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && createProject()} />{importError && <p className="modal-error">{importError}</p>}<div className="modal-actions"><button className="secondary-button" onClick={() => setShowNewProject(false)}>Cancel</button><button className="primary-button" onClick={createProject} disabled={!projectName.trim()}>Create project <ChevronRight size={15} /></button></div></div></div>}
+      {showNewScreen && <div className="modal-backdrop" onClick={() => setShowNewScreen(false)}><div className="new-project-modal" onClick={(event) => event.stopPropagation()}><div className="modal-icon"><FilePlus2 size={20} /></div><h2>Add a screen</h2><p>Create another screen in {activeProject}.</p><label htmlFor="screen-name">SCREEN NAME</label><input id="screen-name" autoFocus value={screenName} onChange={(event) => setScreenName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && createScreen()} />{importError && <p className="modal-error">{importError}</p>}<div className="modal-actions"><button className="secondary-button" onClick={() => setShowNewScreen(false)}>Cancel</button><button className="primary-button" onClick={createScreen} disabled={!screenName.trim()}>Create screen <ChevronRight size={15} /></button></div></div></div>}
     </div>
   )
 }
