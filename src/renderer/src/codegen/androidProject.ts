@@ -453,8 +453,6 @@ const activitySource = (
     'import android.widget.Button;',
     'import android.widget.CompoundButton;',
     'import android.widget.EditText;',
-    'import android.widget.Spinner;',
-    'import android.widget.TextView;',
     'import android.widget.SeekBar;',
     'import android.widget.Spinner;',
     'import android.widget.TextView;',
