@@ -1177,6 +1177,10 @@ zipStorePath=wrapper/dists
     const requirements = resolveComponentRequirements(activity.componentInstances ?? [], project.programming?.componentDefinitions ?? [])
     requirements.dependencies.forEach((dependency) => componentDependencySet.add(dependency))
     requirements.permissions.forEach((permission) => requiredPermissionSet.add(permission))
+    for (const eventInstance of activity.eventInstances ?? []) {
+      const eventDefinition = project.programming?.eventDefinitions.find((definition) => definition.id === eventInstance.eventDefinitionId)
+      ;(eventDefinition?.dependencies ?? []).forEach((dependency) => componentDependencySet.add(dependency))
+    }
   }
   if (allWidgetKinds.has('recyclerView')) componentDependencySet.add('androidx.recyclerview:recyclerview:1.4.0')
   if (allWidgetKinds.has('swipeRefresh')) componentDependencySet.add('androidx.swiperefreshlayout:swiperefreshlayout:1.2.0')
