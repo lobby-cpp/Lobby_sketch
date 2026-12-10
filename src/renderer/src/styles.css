@@ -392,3 +392,69 @@
 @media(max-width:1450px){.graph-canvas-toolbar>div{gap:5px}.graph-connection-help{max-width:175px;overflow:hidden;text-overflow:ellipsis}}
 @media(max-width:1180px){.graph-minimap{right:12px;bottom:44px;width:170px}.graph-minimap svg{height:98px}}
 @media(max-width:900px){.graph-canvas-toolbar{height:auto;min-height:43px;flex-wrap:wrap;padding:7px}.graph-canvas-toolbar>div{flex-wrap:wrap;justify-content:flex-end}.graph-minimap{width:154px;right:8px;bottom:40px}.graph-minimap svg{height:88px}}
+
+
+/* Android source generation and SDK setup */
+.generated-code-workspace,.sdk-workspace{display:flex;flex-direction:column;gap:15px;padding-bottom:25px;min-width:0}
+.generated-code-toolbar,.sdk-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.generated-code-toolbar h2,.sdk-heading h2{font:700 20px Manrope,sans-serif;color:#efedf7;margin:7px 0 5px}
+.generated-code-toolbar p,.sdk-heading p{font-size:10px;color:#858697;margin:0;line-height:1.6}
+.generated-code-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.generated-code-layout{min-height:570px;display:grid;grid-template-columns:290px minmax(0,1fr);gap:10px}
+.generated-file-tree,.generated-code-content{min-width:0;border:1px solid #2e2f3b;border-radius:9px;background:#191a23;overflow:hidden}
+.generated-file-tree{padding:12px;display:flex;flex-direction:column;gap:4px;max-height:760px;overflow:auto}
+.generated-file{width:100%;min-height:30px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid transparent;border-radius:5px;background:transparent;color:#9f9eaf;text-align:left;font-size:8px}
+.generated-file:hover{background:#252531;color:#ded9eb}
+.generated-file.active{border-color:#51456d;background:#30283f;color:#e1d4ff}
+.generated-file svg{flex-shrink:0;color:#a99ad3}
+.generated-file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.generated-code-content{display:flex;flex-direction:column}
+.generated-code-filebar{min-height:41px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 12px;border-bottom:1px solid #2c2d39;color:#c9c4d7;font-size:8px}
+.generated-code-filebar>span{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
+.generated-code-filebar>small{flex-shrink:0;color:#8d87a1;font-size:7px;letter-spacing:.8px}
+.generated-code-content pre{margin:0;padding:16px;flex:1;overflow:auto;color:#c8c7d2;font:9px/1.65 'Cascadia Code',Consolas,monospace;white-space:pre;tab-size:4}
+.generated-code-note{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #4a425e;border-radius:7px;background:#211e2c;color:#b7adcb;font-size:8px;line-height:1.5}
+.generated-code-note>svg{flex-shrink:0;color:#c4a9ed}
+.generated-code-note span{flex:1}
+.generated-code-note button{height:27px;display:flex;align-items:center;gap:4px;padding:0 8px;border:1px solid #66538e;border-radius:5px;background:#352b48;color:#e0d5ff;font-size:8px;white-space:nowrap}
+.sdk-requirement{display:grid;gap:5px;min-width:190px;padding:11px 14px;border:1px solid #3d3850;border-radius:8px;background:#211e2b;text-align:right}
+.sdk-requirement strong{color:#e1d6ff;font:700 14px Manrope,sans-serif}
+.sdk-requirement span{color:#918ba1;font-size:8px}
+.sdk-status-card,.sdk-install-card,.sdk-command-card{padding:16px;border:1px solid #30303d;border-radius:9px;background:#191a23}
+.sdk-status-top{display:flex;align-items:center;gap:12px}
+.sdk-status-icon{width:40px;height:40px;display:grid;place-items:center;flex-shrink:0;border-radius:9px;background:#302742;color:#c6b3ff}
+.sdk-status-top>div:nth-child(2){min-width:0;display:grid;gap:4px;flex:1}
+.sdk-status-top>div:nth-child(2)>span{color:#8f8da0;font-size:7px;font-weight:700;letter-spacing:1px}
+.sdk-status-top strong{color:#e2deeb;font-size:12px;overflow-wrap:anywhere}
+.sdk-status-top small{color:#89899b;font-size:8px}
+.sdk-state{padding:5px 8px;border:1px solid #62494a;border-radius:5px;background:#2b2025;color:#e3aeb0;font-size:7px;font-weight:700;letter-spacing:.7px}
+.sdk-state.ready{border-color:#365e45;background:#1c2b22;color:#a5d8b4}
+.sdk-status-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:15px;padding-top:13px;border-top:1px solid #2d2e39}
+.sdk-status-actions .primary-button,.sdk-status-actions .secondary-button{height:32px;font-size:8px}
+.sdk-error{display:flex;align-items:flex-start;gap:7px;margin-top:12px;padding:9px 10px;border:1px solid #70454b;border-radius:6px;background:#2b1e24;color:#e8b4b8;font-size:8px;line-height:1.5}
+.sdk-error svg{flex-shrink:0}
+.sdk-package-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.sdk-package{min-width:0;min-height:66px;display:flex;align-items:center;gap:10px;padding:11px;border:1px solid #30303d;border-radius:8px;background:#191a23}
+.sdk-package>div{min-width:0;display:grid;gap:4px}
+.sdk-package strong{font-size:9px;color:#d5d1df}
+.sdk-package small{color:#88899a;font-size:8px;overflow-wrap:anywhere}
+.sdk-check{width:27px;height:27px;display:grid;place-items:center;flex-shrink:0;border-radius:7px;background:#302c3a;color:#b2a5d1}
+.sdk-check.installed{background:#203328;color:#9fd2af}
+.sdk-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px}
+.sdk-section-heading h3{margin:0 0 5px;color:#e4e0ed;font:700 13px Manrope,sans-serif}
+.sdk-section-heading p{margin:0;color:#89899b;font-size:8px;line-height:1.6}
+.sdk-official-tag{flex-shrink:0;padding:5px 7px;border:1px solid #3e5347;border-radius:5px;background:#1d2a22;color:#a6d1b2;font-size:7px;font-weight:700;letter-spacing:.5px}
+.sdk-install-options{display:grid;gap:7px}
+.sdk-install-option{min-height:55px;display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid #333340;border-radius:7px;background:#20202b;color:inherit;text-decoration:none}
+.sdk-install-option:hover{border-color:#71608f;background:#282433}
+.sdk-install-icon{width:30px;height:30px;display:grid;place-items:center;flex-shrink:0;border-radius:7px;background:#302742;color:#c6b3ff}
+.sdk-install-option>div:nth-child(2){flex:1;min-width:0;display:grid;gap:4px}
+.sdk-install-option strong{color:#ddd8e9;font-size:9px}
+.sdk-install-option small{color:#89899b;font-size:8px}
+.sdk-install-option>svg{flex-shrink:0;color:#8b829e}
+.sdk-install-note{display:flex;align-items:flex-start;gap:8px;margin-top:13px;padding-top:12px;border-top:1px solid #30303d;color:#a59cac;font-size:8px;line-height:1.6}
+.sdk-install-note svg{flex-shrink:0;margin-top:1px;color:#c5a66f}
+.sdk-install-note p{margin:0}
+.sdk-command-card pre{margin:0;padding:12px;border:1px solid #333340;border-radius:7px;background:#111219;color:#d2c8e8;font:9px/1.7 'Cascadia Code',Consolas,monospace;overflow:auto}
+@media(max-width:1120px){.generated-code-layout{grid-template-columns:230px minmax(0,1fr)}.generated-code-actions{flex-wrap:wrap;justify-content:flex-end}}
+@media(max-width:850px){.generated-code-toolbar,.sdk-heading{align-items:flex-start;flex-direction:column}.generated-code-actions{width:100%;justify-content:flex-start}.generated-code-layout{grid-template-columns:1fr}.generated-file-tree{max-height:240px}.sdk-package-grid{grid-template-columns:1fr}.sdk-requirement{text-align:left;width:100%}}
