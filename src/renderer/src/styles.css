@@ -495,3 +495,33 @@
 .custom-widget-item .component-glyph{background:#eee9fb;color:#7155b3}
 .custom-widget-item>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+
+
+/* Custom event and typed block authoring */
+.graph-custom-manager{display:grid;gap:8px;margin:10px 0;padding:10px;border:1px solid #34313f;border-radius:8px;background:#1c1b25}
+.graph-custom-manager>.graph-section-label{margin:0;padding:2px 0 4px;border:0}
+.graph-custom-manager .graph-field{margin:0}
+.graph-custom-manager .graph-field input,.graph-custom-manager .graph-field select{min-height:31px}
+.graph-custom-manager .graph-create-event{width:100%;justify-content:center;margin-top:2px}
+.graph-custom-definition{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border:1px solid #363342;border-radius:6px;background:#24222e}
+.graph-custom-definition>span{display:grid;gap:3px;min-width:0}
+.graph-custom-definition strong{overflow:hidden;color:#ddd8e8;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.graph-custom-definition small{color:#928ba2;font-size:8px}
+.graph-custom-definition>button{display:grid;place-items:center;width:24px;height:24px;flex-shrink:0;border:1px solid #484252;border-radius:5px;background:#302c39;color:#b6a9ca}
+.graph-custom-definition>button:hover{border-color:#8b6972;color:#f0b7c0}
+.graph-custom-block-builder{margin:9px 0;background:#1c1b25}
+.custom-block-input-preview{display:grid;gap:5px;padding:7px;border:1px dashed #504765;border-radius:6px;background:#211e2a}
+.custom-block-input-preview>span{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#c9c1d7;font-size:8px}
+.custom-block-input-preview small{padding:2px 5px;border-radius:4px;background:#383047;color:#c3b2e2;font-size:7px;text-transform:uppercase}
+.graph-custom-palette{display:grid;gap:5px;margin-top:10px;padding-top:9px;border-top:1px solid #34313f}
+.graph-custom-palette>.graph-section-label{margin:0}
+.graph-custom-palette>button{display:flex;align-items:center;gap:8px;width:100%;min-height:45px;padding:7px;border:1px solid #393444;border-radius:6px;background:#211f2a;color:#bdb5cc;text-align:left;cursor:pointer}
+.graph-custom-palette>button:hover:not(:disabled){border-color:#70608d;background:#2a2635}
+.graph-custom-palette>button:disabled{opacity:.45;cursor:not-allowed}
+.graph-custom-palette>button>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0}
+.graph-custom-palette>button strong{color:#e0dbea;font-size:9px}
+.graph-custom-palette>button small{color:#928ba1;font-size:7px;line-height:1.4}
+.graph-custom-palette .graph-palette-icon.custom{background:#3d3152;color:#d1baff}
+.graph-custom-inputs{display:grid;gap:8px;margin-bottom:12px;padding:10px;border:1px solid #4b4260;border-radius:8px;background:#211e2a}
+.graph-custom-inputs>.graph-section-label{margin:0;padding:0;border:0;color:#c8b7e7}
+.graph-custom-inputs>p{margin:0;color:#aaa1b9;font-size:8px;line-height:1.5}
