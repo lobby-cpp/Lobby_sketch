@@ -4,19 +4,20 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 ## Current status
 
-**Milestone 0.5 — Click events and screen navigation**
+**Milestone 0.6 — Visual Logic Builder**
 - React + TypeScript application powered by Vite (no Electron runtime)
-- Persistent workspace containing multiple projects
-- Multiple screens per project, with create, switch, rename, and delete actions
-- Screen components and nested layouts are stored independently per screen
-- Buttons support configurable click events: do nothing, navigate to another screen, or show a message
-- Preview navigation history with a back action for testing screen flows
-- Automatic browser-local persistence using local storage
-- Portable project backups through JSON export and import
-- One-time migration of the earlier single-screen designer data
+- Persistent workspace containing multiple projects and screens
 - Visual component palette, nested Container/Row/Column layouts, hierarchy outline, and editable properties
+- Per-screen button click events with ordered, editable action blocks
+- Show Message, Navigate to Screen, and Set Variable actions
+- Project-level variables shared by screens and saved with the project
+- If/else conditions with equals, not-equals, contains, empty, and not-empty rules
+- THEN and ELSE branches with message and variable actions
+- Phone preview executes configured logic, updates variables, shows messages, and navigates between screens
+- Automatic browser-local persistence and portable JSON project backups
+- Backward-compatible loading of projects created before the logic builder
 
-Planned milestones include event variables and conditions, reusable logic blocks, richer project settings, Java/Kotlin generation, and Android SDK/Gradle build integration.
+Planned milestones include richer block types and flow connections, Java/Kotlin generation, and Android SDK/Gradle build integration.
 
 ## Requirements
 
