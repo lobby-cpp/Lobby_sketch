@@ -45,7 +45,15 @@ const typeFromSketchware = (typeName: string, typeCode: string): BlockValueType 
   if (normalized === 'string' || normalized === 'charsequence') return 'string'
   if (['int', 'integer', 'long', 'float', 'double', 'short', 'byte'].includes(normalized)) return 'number'
   if (normalized === 'boolean') return 'boolean'
-  if (normalized === 'view' || normalized.endsWith('view')) return 'view'
+  const viewTypes = new Set([
+    'view', 'layout', 'textview', 'button', 'edittext', 'imageview', 'recyclerview',
+    'listview', 'gridview', 'cardview', 'viewpager', 'webview', 'videoview',
+    'progressbar', 'seekbar', 'switch', 'checkbox', 'spinner', 'tablayout',
+    'bottomnavigation', 'adview', 'swiperefreshlayout', 'textinputlayout',
+    'ratingbar', 'datepicker', 'otpview', 'lottie', 'badgeview', 'codeview',
+    'patternview', 'signinbutton', 'youtubeview'
+  ])
+  if (viewTypes.has(normalized) || normalized.endsWith('view')) return 'view'
   if (normalized === 'list' || normalized.startsWith('list<') || normalized === 'arraylist') return 'list'
   if (normalized === 'map' || normalized.startsWith('map<') || normalized === 'hashmap') return 'map'
   if (normalized === 'color' || normalized === 'colour' || normalized === 'char') return 'string'
@@ -186,7 +194,7 @@ export const importSketchwareCatalog = (
   const blockDefinitions: BlockDefinition[] = []
   blockRows.forEach((item, index) => {
     const type = str(item.type, ' ')
-    if (type === 'h' || !str(item.spec).trim() && !str(item.code).trim()) return
+    if (type === 'h' || (!str(item.spec).trim() && !str(item.code).trim()) || (!type.trim() && !str(item.code).trim())) return
     const spec = str(item.spec)
     const code = str(item.code)
     const paletteIndex = str(item.palette, '0')
