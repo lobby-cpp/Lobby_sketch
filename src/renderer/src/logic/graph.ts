@@ -35,6 +35,7 @@ export type BuiltInLogicEventTrigger =
   | 'onProgressChanged'
   | 'onRatingChanged'
   | 'onDateChanged'
+  | 'onDatePickerChanged'
   | 'onTimeChanged'
   | 'onRefresh'
   | 'onTabSelected'
@@ -49,7 +50,7 @@ export const componentTriggers: readonly LogicEventTrigger[] = [
   'onClick', 'onLongClick', 'onTextChanged', 'onCheckedChanged',
   'onTouch', 'onFocusChange', 'onKey', 'onHover', 'onScrollChange',
   'onItemSelected', 'onItemClick', 'onProgressChanged', 'onRatingChanged',
-  'onDateChanged', 'onTimeChanged', 'onRefresh', 'onTabSelected'
+  'onDateChanged', 'onDatePickerChanged', 'onTimeChanged', 'onRefresh', 'onTabSelected'
 ]
 
 export const isLifecycleTrigger = (trigger: LogicEventTrigger): boolean =>
@@ -78,6 +79,7 @@ export const logicTriggerLabels: Record<BuiltInLogicEventTrigger, string> = {
   onProgressChanged: 'On Progress Changed',
   onRatingChanged: 'On Rating Changed',
   onDateChanged: 'On Date Changed',
+  onDatePickerChanged: 'On Date Picker Changed',
   onTimeChanged: 'On Time Changed',
   onRefresh: 'On Refresh',
   onTabSelected: 'On Tab Selected'
