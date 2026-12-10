@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { createGraphEvent, createGraphNode, executeGraph, logicNodeRegistry, normalizeEvents, type LogicEdgePort, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { arrangeGraphNodes, createGraphEvent, createGraphNode, executeGraph, logicNodeRegistry, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
   Command, Copy, Folder, FolderOpen, Grid2X2, Image as ImageIcon,
@@ -174,6 +174,12 @@ function App() {
   const [draggingGraphNode, setDraggingGraphNode] = useState<{ id: string; offsetX: number; offsetY: number } | null>(null)
   const [pendingGraphConnection, setPendingGraphConnection] = useState<{ fromId: string; port: LogicEdgePort; x: number; y: number } | null>(null)
   const [graphZoom, setGraphZoom] = useState(1)
+  const [selectedLogicNodeIds, setSelectedLogicNodeIds] = useState<string[]>([])
+  const [graphClipboard, setGraphClipboard] = useState<{ nodes: LogicNode[]; edges: LogicEdge[] } | null>(null)
+  const [panningGraph, setPanningGraph] = useState<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null)
+  const [spacePressed, setSpacePressed] = useState(false)
+  const [graphViewport, setGraphViewport] = useState({ left: 0, top: 0, width: 700, height: 480 })
+  const graphScrollRef = useRef<HTMLDivElement | null>(null)
   const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
@@ -182,6 +188,7 @@ function App() {
   const selectedLogicEvent = activeScreen?.events?.find((event) => event.componentId === logicComponentId) ?? null
   const selectedLogicNode = selectedLogicEvent?.nodes.find((node) => node.id === selectedLogicNodeId)
     ?? selectedLogicEvent?.nodes.find((node) => node.type === 'event') ?? null
+  const selectedGraphNodeCount = selectedLogicNodeIds.filter((id) => selectedLogicEvent?.nodes.some((node) => node.id === id)).length
   const logicVariables = activeProjectRecord?.variables ?? {}
 
   useEffect(() => {
