@@ -785,23 +785,32 @@ function App() {
     const children = components.filter((item) => item.parentId === component.id)
     const isLayout = component.kind === 'container' || component.kind === 'row' || component.kind === 'column'
     const isSelected = selectedComponentId === component.id
+    const displayText = previewComponentText[component.id] ?? component.text
+    const hidden = previewComponentVisibility[component.id] === false
+    const enabled = previewComponentEnabled[component.id] !== false
     return (
       <div
         key={component.id}
         className={'screen-element' + (isSelected ? ' is-selected' : '') + (isLayout ? ' accepts-children' : '')}
-        style={{ width: component.width === 'fit' ? 'fit-content' : component.width, textAlign: component.align }}
-        onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id) }}
+        style={{ width: component.width === 'fit' ? 'fit-content' : component.width, textAlign: component.align, display: hidden ? 'none' : undefined }}
+        onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); if (component.kind !== 'button') handlePreviewComponentClick(component) }}
+        onContextMenu={(event) => { event.preventDefault(); handlePreviewComponentEvent(component, 'onLongClick') }}
         onDragOver={isLayout ? (event) => { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy' } : undefined}
         onDrop={isLayout ? (event) => handleCanvasDrop(event, component.id) : undefined}
       >
-        {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize, background: component.background }}>{component.text}</div>}
-        {component.kind === 'button' && <button className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); handlePreviewComponentClick(component) }}>{component.text}</button>}
-        {component.kind === 'input' && <input className="screen-input-component" placeholder={component.hint || 'Enter text...'} readOnly style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
+        {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize, background: component.background }}>{displayText}</div>}
+        {component.kind === 'button' && <button disabled={!enabled} className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); handlePreviewComponentClick(component) }}>{displayText}</button>}
+        {component.kind === 'input' && <input disabled={!enabled} className="screen-input-component" placeholder={component.hint || 'Enter text...'} value={previewComponentText[component.id] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onTextChanged', event.target.value)} onClick={(event) => event.stopPropagation()} style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
         {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor, background: component.background }}><ImageIcon size={18} /> {component.text}</div>}
         {component.kind === 'container' && <div className="screen-layout-placeholder container-placeholder" style={{ color: component.textColor, background: component.background }}><strong>{component.text || 'Container'}</strong><div className="nested-children">{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop components inside</span>}</div></div>}
         {component.kind === 'row' && <div className="screen-layout-placeholder row-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into row</span>}</div>}
         {component.kind === 'column' && <div className="screen-layout-placeholder column-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into column</span>}</div>}
-        {component.kind === 'switch' && <div className="screen-switch" style={{ color: component.textColor, background: component.background }}><span>{component.text}</span><i /></div>}
+        {component.kind === 'switch' && <label className="screen-switch" style={{ color: component.textColor, background: component.background }} onClick={(event) => event.stopPropagation()}><span>{displayText}</span><input type="checkbox" disabled={!enabled} checked={previewComponentText[component.id] === 'true'} onChange={(event) => handlePreviewComponentEvent(component, 'onCheckedChanged', String(event.target.checked))} /><i /></label>}
+        {component.kind === 'checkbox' && <label className="screen-control-label" onClick={(event) => event.stopPropagation()}><input type="checkbox" disabled={!enabled} checked={previewComponentText[component.id] === 'true'} onChange={(event) => handlePreviewComponentEvent(component, 'onCheckedChanged', String(event.target.checked))} /> <span style={{ color: component.textColor }}>{displayText}</span></label>}
+        {component.kind === 'radio' && <label className="screen-control-label" onClick={(event) => event.stopPropagation()}><input type="radio" name="lobby-preview-radio" disabled={!enabled} checked={previewComponentText[component.id] === 'true'} onChange={() => handlePreviewComponentEvent(component, 'onCheckedChanged', 'true')} /> <span style={{ color: component.textColor }}>{displayText}</span></label>}
+        {component.kind === 'spinner' && <select disabled={!enabled} className="screen-input-component" value={previewComponentText[component.id] ?? component.options?.[0] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onTextChanged', event.target.value)} onClick={(event) => event.stopPropagation()}>{(component.options?.length ? component.options : ['Option 1']).map((option) => <option key={option} value={option}>{option}</option>)}</select>}
+        {component.kind === 'progress' && <div className="screen-control-label"><span>{displayText}</span><progress max="100" value={component.progress ?? 50} /></div>}
+        {component.kind === 'seekbar' && <div className="screen-control-label"><span>{displayText}</span><input type="range" min="0" max="100" disabled={!enabled} value={Number(previewComponentText[component.id] ?? component.progress ?? 50)} onChange={(event) => handlePreviewComponentEvent(component, 'onTextChanged', event.target.value)} /></div>}
         {component.kind === 'spacer' && <div className="screen-spacer">SPACER · 24 DP</div>}
       </div>
     )
