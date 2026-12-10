@@ -119,6 +119,7 @@ type CustomBlockInputKey =
   | 'targetComponentId'
 
 type CustomBlockInputType = 'text' | 'number' | 'boolean' | 'component' | 'screen' | 'choice'
+const customBlockInputKeys: CustomBlockInputKey[] = ['message', 'targetScreenId', 'variableName', 'value', 'conditionVariable', 'conditionOperator', 'conditionValue', 'targetComponentId']
 
 interface CustomBlockInputDefinition {
   id: string
@@ -144,13 +145,13 @@ const customBlockActions: CustomBlockActionType[] = [
   'set-text', 'get-text', 'set-visibility', 'set-enabled'
 ]
 
-const makeCustomBlockInputs = (actionType: CustomBlockActionType): CustomBlockInputDefinition[] => {
+const makeCustomBlockInputs = (actionType: CustomBlockActionType, valueType: CustomBlockInputType = 'text'): CustomBlockInputDefinition[] => {
   const input = (key: CustomBlockInputKey, label: string, type: CustomBlockInputType, defaultValue = '', options?: string[]): CustomBlockInputDefinition =>
     ({ id: 'input-' + key, key, label, type, defaultValue, ...(options ? { options } : {}) })
   switch (actionType) {
     case 'message': return [input('message', 'Message', 'text', 'Hello from my custom block')]
     case 'navigate': return [input('targetScreenId', 'Destination screen', 'screen')]
-    case 'set-variable': return [input('variableName', 'Variable name', 'text', 'myVariable'), input('value', 'Value', 'text', 'value')]
+    case 'set-variable': return [input('variableName', 'Variable name', 'text', 'myVariable'), input('value', 'Value', valueType, valueType === 'number' ? '0' : valueType === 'boolean' ? 'true' : 'value')]
     case 'condition': return [
       input('conditionVariable', 'Variable', 'text', 'myVariable'),
       input('conditionOperator', 'Comparison', 'choice', 'equals', ['equals', 'not-equals', 'contains', 'is-empty', 'not-empty']),
@@ -176,7 +177,7 @@ const normalizeCustomBlocks = (items: unknown): CustomLogicBlockDefinition[] => 
         name: item.name,
         description: typeof item.description === 'string' ? item.description : '',
         actionType: item.actionType,
-        inputs: Array.isArray(item.inputs) ? item.inputs.filter((input: any) => input && typeof input.key === 'string' && typeof input.label === 'string')
+        inputs: Array.isArray(item.inputs) ? item.inputs.filter((input: any) => input && customBlockInputKeys.includes(input.key) && typeof input.label === 'string')
           .map((input: any) => ({
             id: typeof input.id === 'string' ? input.id : makeId('input'),
             key: input.key as CustomBlockInputKey,
@@ -326,6 +327,7 @@ function App() {
   const [customEventDescription, setCustomEventDescription] = useState('')
   const [customBlockName, setCustomBlockName] = useState('')
   const [customBlockActionType, setCustomBlockActionType] = useState<CustomBlockActionType>('message')
+  const [customBlockValueType, setCustomBlockValueType] = useState<CustomBlockInputType>('text')
   const [selectedLogicNodeId, setSelectedLogicNodeId] = useState('')
   const [connectionPort, setConnectionPort] = useState<LogicEdgePort>('next')
   const [connectionTarget, setConnectionTarget] = useState('')
@@ -607,6 +609,7 @@ function App() {
   const deleteCustomEvent = (definitionId: string) => {
     if (!window.confirm('Delete this custom event and its event flows?')) return
     const triggerId = 'custom:' + definitionId
+    if (newEventTrigger === triggerId) setNewEventTrigger('onClick')
     setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
       ...project,
       customEvents: (project.customEvents ?? []).filter((item) => item.id !== definitionId),
@@ -631,7 +634,7 @@ function App() {
       name,
       description: 'Reusable ' + customBlockActionType.replace(/-/g, ' ') + ' block with typed inputs.',
       actionType: customBlockActionType,
-      inputs: makeCustomBlockInputs(customBlockActionType)
+      inputs: makeCustomBlockInputs(customBlockActionType, customBlockValueType)
     }
     setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
       ...project, customBlocks: [...(project.customBlocks ?? []), definition], updatedAt: new Date().toISOString()
@@ -1619,7 +1622,8 @@ function App() {
                       <label className="graph-field"><span>BASED ON ACTION</span><select value={customBlockActionType} onChange={(event) => setCustomBlockActionType(event.target.value as CustomBlockActionType)}>
                         {customBlockActions.map((type) => <option key={type} value={type}>{logicNodeRegistry.find((item) => item.type === type)?.label ?? type}</option>)}
                       </select></label>
-                      <div className="custom-block-input-preview">{makeCustomBlockInputs(customBlockActionType).map((input) => <span key={input.id}><b>{input.label}</b><small>{input.type}</small></span>)}</div>
+                      {customBlockActionType === 'set-variable' && <label className="graph-field"><span>VALUE INPUT TYPE</span><select value={customBlockValueType} onChange={(event) => setCustomBlockValueType(event.target.value as CustomBlockInputType)}><option value="text">Text</option><option value="number">Number</option><option value="boolean">True / False</option></select></label>}
+                  <div className="custom-block-input-preview">{makeCustomBlockInputs(customBlockActionType, customBlockValueType).map((input) => <span key={input.id}><b>{input.label}</b><small>{input.type}</small></span>)}</div>
                       <button className="graph-create-event" onClick={createCustomLogicBlock} disabled={!customBlockName.trim()}><Plus size={13} /> Save to My Blocks</button>
                       {customBlocks.map((definition) => <div className="graph-custom-definition" key={definition.id}><span><strong>{definition.name}</strong><small>{definition.inputs.length} typed inputs</small></span><button title="Delete custom block" onClick={() => deleteCustomLogicBlock(definition.id)}><Trash2 size={12} /></button></div>)}
                     </div>
