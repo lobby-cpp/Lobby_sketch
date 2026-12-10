@@ -12,7 +12,7 @@ export type LogicNodeType =
 export type LogicConditionOperator = 'equals' | 'not-equals' | 'contains' | 'is-empty' | 'not-empty'
 export type LogicEdgePort = 'next' | 'true' | 'false'
 
-export type LogicEventTrigger =
+export type BuiltInLogicEventTrigger =
   | 'onCreate'
   | 'onStart'
   | 'onRestart'
@@ -26,6 +26,8 @@ export type LogicEventTrigger =
   | 'onTextChanged'
   | 'onCheckedChanged'
 
+export type LogicEventTrigger = BuiltInLogicEventTrigger | (string & {})
+
 export const lifecycleTriggers: readonly LogicEventTrigger[] = [
   'onCreate', 'onStart', 'onRestart', 'onResume', 'onPause', 'onStop', 'onDestroy', 'onBackPressed'
 ]
@@ -37,7 +39,7 @@ export const componentTriggers: readonly LogicEventTrigger[] = [
 export const isLifecycleTrigger = (trigger: LogicEventTrigger): boolean =>
   lifecycleTriggers.includes(trigger)
 
-export const logicTriggerLabels: Record<LogicEventTrigger, string> = {
+export const logicTriggerLabels: Record<BuiltInLogicEventTrigger, string> = {
   onCreate: 'On Create',
   onStart: 'On Start',
   onRestart: 'On Restart',
@@ -85,6 +87,7 @@ export interface LogicNode {
   conditionOperator: LogicConditionOperator
   conditionValue: string
   targetComponentId: string
+  customBlockId?: string
 }
 
 export interface LogicEdge {
@@ -168,7 +171,8 @@ const normalizeNode = (item: any): LogicNode | null => {
     conditionVariable: typeof item.conditionVariable === 'string' ? item.conditionVariable : 'myVariable',
     conditionOperator: operators.includes(item.conditionOperator) ? item.conditionOperator : 'equals',
     conditionValue: typeof item.conditionValue === 'string' ? item.conditionValue : 'value',
-    targetComponentId: typeof item.targetComponentId === 'string' ? item.targetComponentId : ''
+    targetComponentId: typeof item.targetComponentId === 'string' ? item.targetComponentId : '',
+    customBlockId: typeof item.customBlockId === 'string' ? item.customBlockId : undefined
   }
 }
 
@@ -223,10 +227,10 @@ const migrateLegacyEvent = (componentId: string, blocks: LegacyBlock[]): Pick<Sc
 export const normalizeEvents = (items: unknown): ScreenEvent[] => {
   if (!Array.isArray(items)) return []
   return items
-    .filter((item: any) => item && (typeof item.componentId === 'string' || triggers.includes(item.trigger)))
+    .filter((item: any) => item && (typeof item.componentId === 'string' || (typeof item.trigger === 'string' && item.trigger.startsWith('custom:')) || triggers.includes(item.trigger)))
     .map((item: any) => {
       const id = typeof item.id === 'string' ? item.id : makeId('event')
-      const trigger: LogicEventTrigger = triggers.includes(item.trigger) ? item.trigger : 'onClick'
+      const trigger: LogicEventTrigger = triggers.includes(item.trigger) || (typeof item.trigger === 'string' && /^custom:[a-zA-Z0-9_-]+$/.test(item.trigger)) ? item.trigger : 'onClick'
       const componentId = typeof item.componentId === 'string' ? item.componentId : ''
       if (Array.isArray(item.nodes)) {
         const normalizedNodes: Array<LogicNode | null> = (item.nodes as unknown[]).map((rawNode: unknown) => normalizeNode(rawNode))
