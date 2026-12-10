@@ -191,22 +191,54 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     const backgroundTintAttr = !component.cornerRadius && hasBackground ? ` android:backgroundTint="${background}"` : ''
     const sizeAttrs = `android:layout_width="${width}"\n        android:layout_height="${height}"${layoutExtra}`
 
-    if (component.kind === 'container' || component.kind === 'row' || component.kind === 'column') {
+    if (['container', 'row', 'column', 'radioGroup'].includes(component.kind)) {
       const orientation = component.kind === 'row' ? 'horizontal' : 'vertical'
       const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
-      return `    <LinearLayout
+      const tag = component.kind === 'radioGroup' ? 'RadioGroup' : 'LinearLayout'
+      return `    <${tag}\n        android:id="@+id/${id}"\n        ${sizeAttrs}\n        android:orientation="${orientation}"${viewExtra}${backgroundAttr}>\n${children}\n    </${tag}>`
+    }
+
+    if (['scrollView', 'horizontalScroll', 'swipeRefresh'].includes(component.kind)) {
+      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
+      const tag = component.kind === 'scrollView' ? 'ScrollView'
+        : component.kind === 'horizontalScroll' ? 'HorizontalScrollView'
+          : 'androidx.swiperefreshlayout.widget.SwipeRefreshLayout'
+      const orientation = component.kind === 'horizontalScroll' ? 'horizontal' : 'vertical'
+      return `    <${tag}\n        android:id="@+id/${id}"\n        ${sizeAttrs}${viewExtra}${backgroundAttr}>\n        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="${orientation}">\n${children}\n        </LinearLayout>\n    </${tag}>`
+    }
+
+    if (component.kind === 'frame' || component.kind === 'materialCard') {
+      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
+      const tag = component.kind === 'frame' ? 'FrameLayout' : 'com.google.android.material.card.MaterialCardView'
+      return `    <${tag} android:id="@+id/${id}" ${sizeAttrs}${viewExtra}${backgroundAttr}>\n        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">\n${children}\n        </LinearLayout>\n    </${tag}>`
+    }
+
+    if (component.kind === 'materialButton') {
+      return `    <com.google.android.material.button.MaterialButton
         android:id="@+id/${id}"
         ${sizeAttrs}
-        android:orientation="${orientation}"${viewExtra}${backgroundAttr}>
-${children}
-    </LinearLayout>`
+        android:text="${text}"
+        android:textColor="${textColor}"${backgroundTintAttr}${viewExtra} />`
     }
+
+    if (component.kind === 'datePicker') return `    <DatePicker android:id="@+id/${id}" ${sizeAttrs} android:calendarViewShown="false"${viewExtra} />`
+    if (component.kind === 'timePicker') return `    <TimePicker android:id="@+id/${id}" ${sizeAttrs} android:timePickerMode="spinner"${viewExtra} />`
+    if (component.kind === 'calendar') return `    <CalendarView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'rating') return `    <RatingBar android:id="@+id/${id}" ${sizeAttrs} android:numStars="5" android:stepSize="0.5" android:rating="${Math.max(0, Math.min(5, component.progress ?? 3))}"${viewExtra} />`
+    if (component.kind === 'autoComplete') return `    <AutoCompleteTextView android:id="@+id/${id}" ${sizeAttrs} android:hint="${xmlEscape(component.hint || 'Start typing...')}" android:textColor="${textColor}"${backgroundAttr}${viewExtra} />`
+    if (component.kind === 'webView') return `    <WebView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'videoView') return `    <VideoView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'listView') return `    <ListView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'gridView') return `    <GridView android:id="@+id/${id}" ${sizeAttrs} android:numColumns="2"${viewExtra} />`
+    if (component.kind === 'recyclerView') return `    <androidx.recyclerview.widget.RecyclerView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'textClock') return `    <TextClock android:id="@+id/${id}" ${sizeAttrs} android:textSize="${Math.max(8, Math.min(40, component.fontSize ?? 18))}sp" android:textColor="${textColor}"${viewExtra} />`
+    if (component.kind === 'tabLayout') return `    <com.google.android.material.tabs.TabLayout android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
 
     if (component.kind === 'spacer') {
       return `    <View android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
     }
 
-    if (component.kind === 'button') {
+    if (component.kind === 'button' || component.kind === 'materialButton') {
       return `    <Button
         android:id="@+id/${id}"
         ${sizeAttrs}
@@ -302,6 +334,25 @@ const activitySource = (
   const programState = programming?.activities[screen.id]
   const componentRequirements = resolveComponentRequirements(programState?.componentInstances ?? [], programming?.componentDefinitions ?? [])
   const programImports = new Set<string>(componentRequirements.imports)
+  const widgetImports = new Set<string>()
+  const widgetKinds = new Set(components.map((item) => item.kind))
+  if (widgetKinds.has('autoComplete')) widgetImports.add('android.widget.AutoCompleteTextView')
+  if (widgetKinds.has('calendar')) widgetImports.add('android.widget.CalendarView')
+  if (widgetKinds.has('datePicker')) widgetImports.add('android.widget.DatePicker')
+  if (widgetKinds.has('gridView')) widgetImports.add('android.widget.GridView')
+  if (widgetKinds.has('listView')) widgetImports.add('android.widget.ListView')
+  if (widgetKinds.has('rating')) widgetImports.add('android.widget.RatingBar')
+  if (widgetKinds.has('radioGroup')) widgetImports.add('android.widget.RadioGroup')
+  if (widgetKinds.has('textClock')) widgetImports.add('android.widget.TextClock')
+  if (widgetKinds.has('timePicker')) widgetImports.add('android.widget.TimePicker')
+  if (widgetKinds.has('videoView')) widgetImports.add('android.widget.VideoView')
+  if (widgetKinds.has('recyclerView')) {
+    widgetImports.add('androidx.recyclerview.widget.RecyclerView')
+    widgetImports.add('androidx.recyclerview.widget.LinearLayoutManager')
+  }
+  if (widgetKinds.has('tabLayout')) widgetImports.add('com.google.android.material.tabs.TabLayout')
+  const helperClasses: string[] = []
+
   const programMethods: string[] = []
   const javaTypeFor = (type: BlockValueType): string => ({
     string: 'String', number: 'double', boolean: 'boolean', component: 'Object',
@@ -458,6 +509,65 @@ const activitySource = (
       )
     }
   }
+  for (const component of components) {
+    const viewId = componentIds.get(component.id)
+    if (!viewId) continue
+    const options = (component.options?.length ? component.options : ['Option 1', 'Option 2', 'Option 3']).map(javaString).join(', ')
+    if (component.kind === 'autoComplete' || component.kind === 'listView' || component.kind === 'gridView') {
+      const local = 'items_' + viewId
+      componentBindings.push(
+        '        String[] ' + local + ' = new String[] {' + options + '};',
+        '        ArrayAdapter<String> adapter_' + viewId + ' = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, ' + local + ');',
+        '        ' + (component.kind === 'autoComplete' ? 'AutoCompleteTextView' : component.kind === 'listView' ? 'ListView' : 'GridView') + ' view_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        view_' + viewId + '.setAdapter(adapter_' + viewId + ');',
+        ''
+      )
+    } else if (component.kind === 'recyclerView') {
+      componentBindings.push(
+        '        RecyclerView recycler_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        recycler_' + viewId + '.setLayoutManager(new LinearLayoutManager(this));',
+        '        recycler_' + viewId + '.setAdapter(new LobbyStringAdapter(new String[] {' + options + '}));',
+        ''
+      )
+    } else if (component.kind === 'tabLayout') {
+      componentBindings.push(
+        '        TabLayout tabs_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        String[] tabTitles_' + viewId + ' = new String[] {' + options + '};',
+        '        for (String tabTitle : tabTitles_' + viewId + ') tabs_' + viewId + '.addTab(tabs_' + viewId + '.newTab().setText(tabTitle));',
+        ''
+      )
+    } else if (component.kind === 'webView' && /^https?:\/\//i.test(component.text.trim())) {
+      componentBindings.push(
+        '        android.webkit.WebView web_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        web_' + viewId + '.getSettings().setJavaScriptEnabled(true);',
+        '        web_' + viewId + '.loadUrl(' + javaString(component.text.trim()) + ');',
+        ''
+      )
+    } else if (component.kind === 'videoView' && /^https?:\/\//i.test(component.text.trim())) {
+      componentBindings.push(
+        '        VideoView video_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        video_' + viewId + '.setVideoURI(android.net.Uri.parse(' + javaString(component.text.trim()) + '));',
+        '        video_' + viewId + '.start();',
+        ''
+      )
+    }
+  }
+  if (widgetKinds.has('recyclerView')) {
+    helperClasses.push(
+      '    private static class LobbyStringAdapter extends RecyclerView.Adapter<LobbyStringAdapter.Holder> {',
+      '        private final String[] items;',
+      '        LobbyStringAdapter(String[] items) { this.items = items; }',
+      '        @Override public Holder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {',
+      '            TextView text = new TextView(parent.getContext());',
+      '            text.setPadding(24, 16, 24, 16);',
+      '            return new Holder(text);',
+      '        }',
+      '        @Override public void onBindViewHolder(Holder holder, int position) { ((TextView) holder.itemView).setText(items[position]); }',
+      '        @Override public int getItemCount() { return items.length; }',
+      '        static class Holder extends RecyclerView.ViewHolder { Holder(View itemView) { super(itemView); } }',
+      '    }'
+    )
+  }
 
   for (const event of events) {
     const customDefinition = event.trigger?.startsWith('custom:')
@@ -477,8 +587,8 @@ const activitySource = (
     if (!component || !viewId) continue
 
     if (trigger === 'onClick') {
-      const local = (component.kind === 'button' ? 'myButton_' : 'myView_') + safeResourceName(event.id)
-      const viewType = component.kind === 'button' ? 'Button' : 'View'
+      const local = (component.kind === 'button' || component.kind === 'materialButton' ? 'myButton_' : 'myView_') + safeResourceName(event.id)
+      const viewType = component.kind === 'button' || component.kind === 'materialButton' ? 'Button' : 'View'
       componentBindings.push(
         '        // 1. Find the view after setContentView',
         '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
@@ -502,6 +612,152 @@ const activitySource = (
         '                ' + methodName + '();',
         '                return true;',
         '            }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTextChanged' && component.kind === 'autoComplete') {
+      const local = 'autoText_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        AutoCompleteTextView ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.addTextChangedListener(new TextWatcher() {',
+        '            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }',
+        '            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { ' + methodName + '(); }',
+        '            @Override public void afterTextChanged(Editable editable) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onItemClick' && ['listView', 'gridView', 'autoComplete'].includes(component.kind)) {
+      const local = 'items_' + viewId + '_' + safeResourceName(event.id)
+      const viewType = component.kind === 'listView' ? 'ListView' : component.kind === 'gridView' ? 'GridView' : 'AutoCompleteTextView'
+      componentBindings.push(
+        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnItemClickListener(new AdapterView.OnItemClickListener() {',
+        '            @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {',
+        '                ' + methodName + '();',
+        '            }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onItemSelected' && ['spinner', 'listView', 'gridView'].includes(component.kind)) {
+      const local = 'selected_' + viewId + '_' + safeResourceName(event.id)
+      const viewType = component.kind === 'spinner' ? 'Spinner' : component.kind === 'listView' ? 'ListView' : 'GridView'
+      componentBindings.push(
+        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {',
+        '            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { ' + methodName + '(); }',
+        '            @Override public void onNothingSelected(AdapterView<?> parent) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onProgressChanged' && component.kind === 'seekbar') {
+      const local = 'seek_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        SeekBar ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {',
+        '            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { if (fromUser) ' + methodName + '(); }',
+        '            @Override public void onStartTrackingTouch(SeekBar seekBar) { }',
+        '            @Override public void onStopTrackingTouch(SeekBar seekBar) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onRatingChanged' && component.kind === 'rating') {
+      const local = 'rating_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        RatingBar ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnRatingBarChangeListener(new RatingBar.OnRatingBarChangeListener() {',
+        '            @Override public void onRatingChanged(RatingBar ratingBar, float rating, boolean fromUser) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onDateChanged' && component.kind === 'calendar') {
+      const local = 'calendar_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        CalendarView ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnDateChangeListener(new CalendarView.OnDateChangeListener() {',
+        '            @Override public void onSelectedDayChange(CalendarView view, int year, int month, int dayOfMonth) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onDatePickerChanged' && component.kind === 'datePicker') {
+      const local = 'datePicker_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        DatePicker ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.init(' + local + '.getYear(), ' + local + '.getMonth(), ' + local + '.getDayOfMonth(), new DatePicker.OnDateChangedListener() {',
+        '            @Override public void onDateChanged(DatePicker view, int year, int monthOfYear, int dayOfMonth) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTimeChanged' && component.kind === 'timePicker') {
+      const local = 'time_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        TimePicker ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnTimeChangedListener(new TimePicker.OnTimeChangedListener() {',
+        '            @Override public void onTimeChanged(TimePicker view, int hourOfDay, int minute) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onRefresh' && component.kind === 'swipeRefresh') {
+      const local = 'refresh_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        androidx.swiperefreshlayout.widget.SwipeRefreshLayout ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnRefreshListener(new androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener() {',
+        '            @Override public void onRefresh() { ' + methodName + '(); ' + local + '.setRefreshing(false); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTabSelected' && component.kind === 'tabLayout') {
+      const local = 'tabs_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        com.google.android.material.tabs.TabLayout ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {',
+        '            @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) { ' + methodName + '(); }',
+        '            @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) { }',
+        '            @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) { }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onTouch') {
+      const local = 'touch_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnTouchListener(new View.OnTouchListener() {',
+        '            @Override public boolean onTouch(View v, android.view.MotionEvent motionEvent) { ' + methodName + '(); return false; }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onFocusChange') {
+      const local = 'focus_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnFocusChangeListener(new View.OnFocusChangeListener() {',
+        '            @Override public void onFocusChange(View v, boolean hasFocus) { ' + methodName + '(); }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onKey') {
+      const local = 'key_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnKeyListener(new View.OnKeyListener() {',
+        '            @Override public boolean onKey(View v, int keyCode, android.view.KeyEvent keyEvent) { ' + methodName + '(); return false; }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onHover') {
+      const local = 'hover_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnHoverListener(new View.OnHoverListener() {',
+        '            @Override public boolean onHover(View v, android.view.MotionEvent motionEvent) { ' + methodName + '(); return false; }',
+        '        });',
+        ''
+      )
+    } else if (trigger === 'onScrollChange') {
+      const local = 'scroll_' + viewId + '_' + safeResourceName(event.id)
+      componentBindings.push(
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnScrollChangeListener(new View.OnScrollChangeListener() {',
+        '            @Override public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) { ' + methodName + '(); }',
         '        });',
         ''
       )
@@ -584,7 +840,7 @@ const activitySource = (
   }
 
   const legacyButtonBindings: string[] = []
-  for (const component of components.filter((item) => item.kind === 'button')) {
+  for (const component of components.filter((item) => item.kind === 'button' || item.kind === 'materialButton')) {
     const viewId = componentIds.get(component.id)
     if (!viewId || events.some((event) => event.componentId === component.id && (event.trigger ?? 'onClick') === 'onClick')) continue
     if (component.onClickAction === 'message') {
@@ -625,6 +881,17 @@ const activitySource = (
     'import android.text.TextWatcher;',
     'import android.view.View;',
     'import android.widget.AdapterView;',
+    'import android.widget.AutoCompleteTextView;',
+    'import android.widget.CalendarView;',
+    'import android.widget.DatePicker;',
+    'import android.widget.GridView;',
+    'import android.widget.ListView;',
+    'import android.widget.RatingBar;',
+    'import android.widget.RadioGroup;',
+    'import android.widget.TextClock;',
+    'import android.widget.TimePicker;',
+    'import android.widget.VideoView;',
+
     'import android.widget.ArrayAdapter;',
     'import android.widget.Button;',
     'import android.widget.CompoundButton;',
@@ -633,6 +900,7 @@ const activitySource = (
     'import android.widget.Spinner;',
     'import android.widget.TextView;',
     'import android.widget.Toast;',
+    ...[...widgetImports].sort().map((item) => 'import ' + item + ';'),
     ...[...programImports].filter((item) => item && !['android.widget.Toast', 'android.view.View'].includes(item)).sort().map((item) => 'import ' + item + ';'),
     '',
     'public class ' + className + ' extends AppCompatActivity {',
@@ -674,7 +942,7 @@ const activitySource = (
     source.push('        super.onBackPressed();', '    }')
   }
 
-  if (eventMethods.length > 0 || programMethods.length > 0) source.push('', ...[...eventMethods, ...programMethods].flatMap((method) => ['', ...method.split('\n')]))
+  if (eventMethods.length > 0 || programMethods.length > 0 || helperClasses.length > 0) source.push('', ...[...eventMethods, ...programMethods, ...helperClasses].flatMap((method) => ['', ...method.split('\n')]))
   source.push('}')
   return source.join('\n')
 }
@@ -1049,10 +1317,22 @@ zipStorePath=wrapper/dists
   add('gradlew', gradlewUnix)
 
   const componentDependencySet = new Set<string>()
+  const requiredPermissionSet = new Set<string>()
+  const allWidgetKinds = new Set(screens.flatMap((screen) => (screen.components ?? []).map((component) => component.kind)))
   for (const activity of Object.values(project.programming?.activities ?? {})) {
     const requirements = resolveComponentRequirements(activity.componentInstances ?? [], project.programming?.componentDefinitions ?? [])
     requirements.dependencies.forEach((dependency) => componentDependencySet.add(dependency))
+    requirements.permissions.forEach((permission) => requiredPermissionSet.add(permission))
+    for (const eventInstance of activity.eventInstances ?? []) {
+      const eventDefinition = project.programming?.eventDefinitions.find((definition) => definition.id === eventInstance.eventDefinitionId)
+      ;(eventDefinition?.dependencies ?? []).forEach((dependency) => componentDependencySet.add(dependency))
+    }
   }
+  if (allWidgetKinds.has('recyclerView')) componentDependencySet.add('androidx.recyclerview:recyclerview:1.4.0')
+  if (allWidgetKinds.has('swipeRefresh')) componentDependencySet.add('androidx.swiperefreshlayout:swiperefreshlayout:1.2.0')
+  if (['materialButton', 'materialCard', 'tabLayout'].some((kind) => allWidgetKinds.has(kind))) componentDependencySet.add('com.google.android.material:material:1.14.0')
+  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'webView' && /^https?:\/\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
+  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'videoView' && /^https?:\/\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
   const generatedDependencies = new Set<string>([
     'androidx.appcompat:appcompat:1.8.0',
     ...componentDependencySet
@@ -1101,21 +1381,30 @@ ${componentDependencyLines}
       : `        <activity android:name=".${className}" android:exported="false" />`
   }).join('\n')
 
+  const usesPermissions = [...requiredPermissionSet].sort()
+    .map((permission) => '    <uses-permission android:name="' + xmlEscape(permission) + '" />')
+    .join('\n')
+  const needsCleartextTraffic = screens.some((screen) => (screen.components ?? []).some((component) => /^http:\/\//i.test(component.text.trim())))
+  const appExtraAttributes = needsCleartextTraffic ? '\n        android:usesCleartextTraffic="true"' : ''
+
   add('app/src/main/AndroidManifest.xml', `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+${usesPermissions}
     <application
         android:allowBackup="true"
         android:label="${xmlEscape(appName)}"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"${appExtraAttributes}>
 ${manifestActivities}
     </application>
 </manifest>
 `)
 
+  const usesMaterialTheme = ['materialButton', 'materialCard', 'tabLayout'].some((kind) => allWidgetKinds.has(kind))
+  const appThemeParent = usesMaterialTheme ? 'Theme.MaterialComponents.DayNight.NoActionBar' : 'Theme.AppCompat.Light.NoActionBar'
   add('app/src/main/res/values/styles.xml', `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar" />
+    <style name="AppTheme" parent="${appThemeParent}" />
 </resources>
 `)
 

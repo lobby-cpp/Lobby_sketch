@@ -25,6 +25,20 @@ export type BuiltInLogicEventTrigger =
   | 'onLongClick'
   | 'onTextChanged'
   | 'onCheckedChanged'
+  | 'onTouch'
+  | 'onFocusChange'
+  | 'onKey'
+  | 'onHover'
+  | 'onScrollChange'
+  | 'onItemSelected'
+  | 'onItemClick'
+  | 'onProgressChanged'
+  | 'onRatingChanged'
+  | 'onDateChanged'
+  | 'onDatePickerChanged'
+  | 'onTimeChanged'
+  | 'onRefresh'
+  | 'onTabSelected'
 
 export type LogicEventTrigger = BuiltInLogicEventTrigger | (string & {})
 
@@ -33,7 +47,10 @@ export const lifecycleTriggers: readonly LogicEventTrigger[] = [
 ]
 
 export const componentTriggers: readonly LogicEventTrigger[] = [
-  'onClick', 'onLongClick', 'onTextChanged', 'onCheckedChanged'
+  'onClick', 'onLongClick', 'onTextChanged', 'onCheckedChanged',
+  'onTouch', 'onFocusChange', 'onKey', 'onHover', 'onScrollChange',
+  'onItemSelected', 'onItemClick', 'onProgressChanged', 'onRatingChanged',
+  'onDateChanged', 'onDatePickerChanged', 'onTimeChanged', 'onRefresh', 'onTabSelected'
 ]
 
 export const isLifecycleTrigger = (trigger: LogicEventTrigger): boolean =>
@@ -51,7 +68,21 @@ export const logicTriggerLabels: Record<BuiltInLogicEventTrigger, string> = {
   onClick: 'On Click',
   onLongClick: 'On Long Click',
   onTextChanged: 'On Text Changed',
-  onCheckedChanged: 'On Checked Changed'
+  onCheckedChanged: 'On Checked Changed',
+  onTouch: 'On Touch',
+  onFocusChange: 'On Focus Changed',
+  onKey: 'On Key',
+  onHover: 'On Hover',
+  onScrollChange: 'On Scroll Changed',
+  onItemSelected: 'On Item Selected',
+  onItemClick: 'On Item Click',
+  onProgressChanged: 'On Progress Changed',
+  onRatingChanged: 'On Rating Changed',
+  onDateChanged: 'On Date Changed',
+  onDatePickerChanged: 'On Date Picker Changed',
+  onTimeChanged: 'On Time Changed',
+  onRefresh: 'On Refresh',
+  onTabSelected: 'On Tab Selected'
 }
 
 export interface LogicNodeDefinition {

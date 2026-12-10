@@ -1,4 +1,5 @@
 export type BlockValueType = 'any' | 'void' | 'string' | 'number' | 'boolean' | 'component' | 'view' | 'list' | 'map'
+import { androidExtraBlocks, androidExtraComponents, androidExtraEventGroups, androidExtraEvents, androidExtraPalettes } from './androidCatalog'
 export type BlockKind = 'statement' | 'value' | 'event'
 export type BlockInputKind = 'field' | 'value' | 'statement'
 export type EventOwnerKind = 'activity' | 'widget' | 'component' | 'custom'
@@ -77,6 +78,7 @@ export interface ComponentDefinition {
   cleanupTemplate: string
   blockIds: string[]
   eventDefinitionIds: string[]
+  permissions?: string[]
   builtIn?: boolean
 }
 
@@ -116,6 +118,8 @@ export interface EventDefinition {
   spec: string
   codeTemplate: string
   imports: string[]
+  dependencies?: string[]
+  supportedComponentKinds?: string[]
   builtIn?: boolean
 }
 
@@ -238,7 +242,8 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     palette('variables', 'Variables', '#E58A42', 4, 'Store and read values'),
     palette('view', 'View', '#12A88C', 5, 'Activity view operations'),
     palette('component', 'Component', '#8C63CB', 6, 'Operations provided by components'),
-    palette('file', 'File', '#8B929E', 7, 'File and asset operations')
+    palette('file', 'File', '#8B929E', 7, 'File and asset operations'),
+    ...androidExtraPalettes
   ]
   const definitions: BlockDefinition[] = [
     block('control-if', 'control.if', 'control', 'if', 'statement', '#D99028', 'if %condition', [
@@ -287,17 +292,21 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     block('component-call', 'component.call', 'component', 'component action', 'statement', '#8C63CB', 'call %component action %method', [
       input('component', 'Component', 'field', 'component', 'component1'),
       input('method', 'Method call', 'field', 'any', 'performAction()')
-    ], '{{component}}.{{method}};')
+    ], '{{component}}.{{method}};'),
+    ...androidExtraBlocks
   ]
 
   const eventGroups: EventGroupDefinition[] = [
     { id: 'events-activity', name: 'Activity events', description: 'Activity lifecycle and navigation callbacks', ownerKind: 'activity', ownerType: 'Activity', eventDefinitionIds: [], builtIn: true },
     { id: 'events-widget', name: 'Widget events', description: 'Events raised by standard Android views', ownerKind: 'widget', ownerType: 'View', eventDefinitionIds: [], builtIn: true },
-    { id: 'events-component', name: 'Component events', description: 'Callbacks exposed by installed components', ownerKind: 'component', ownerType: 'Component', eventDefinitionIds: [], builtIn: true }
+    { id: 'events-component', name: 'Component events', description: 'Callbacks exposed by installed components', ownerKind: 'component', ownerType: 'Component', eventDefinitionIds: [], builtIn: true },
+    ...androidExtraEventGroups
   ]
   const eventSpecs: Array<[string, string, string, string, string, EventOwnerKind, string, EventParameterDefinition[]]> = [
     ['activity-on-create', 'events-activity', 'onCreate', 'On activity create', 'protected void onCreate(android.os.Bundle savedInstanceState) {\n%s\n}', 'activity', 'Activity', [{ id: 'savedInstanceState', name: 'savedInstanceState', dataType: 'component' }]],
     ['activity-on-start', 'events-activity', 'onStart', 'On activity start', 'protected void onStart() {\n%s\n}', 'activity', 'Activity', []],
+    ['activity-on-restart', 'events-activity', 'onRestart', 'On activity restart', 'protected void onRestart() {\n%s\n}', 'activity', 'Activity', []],
+    ['activity-on-back-pressed', 'events-activity', 'onBackPressed', 'On back pressed', 'public void onBackPressed() {\n%s\n}', 'activity', 'Activity', []],
     ['activity-on-resume', 'events-activity', 'onResume', 'On activity resume', 'protected void onResume() {\n%s\n}', 'activity', 'Activity', []],
     ['activity-on-pause', 'events-activity', 'onPause', 'On activity pause', 'protected void onPause() {\n%s\n}', 'activity', 'Activity', []],
     ['activity-on-stop', 'events-activity', 'onStop', 'On activity stop', 'protected void onStop() {\n%s\n}', 'activity', 'Activity', []],
@@ -306,11 +315,14 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     ['widget-on-long-click', 'events-widget', 'onLongClick', 'On view long click', '((android.view.View) {{owner}}).setOnLongClickListener(v -> {\n%s\n    return true;\n});', 'widget', 'View', [{ id: 'view', name: 'view', dataType: 'view' }]],
     ['widget-on-touch', 'events-widget', 'onTouch', 'On view touch', '((android.view.View) {{owner}}).setOnTouchListener((v, event) -> {\n%s\n    return false;\n});', 'widget', 'View', [{ id: 'view', name: 'view', dataType: 'view' }]]
   ]
-  const eventDefinitions: EventDefinition[] = eventSpecs.map(([id, groupId, name, description, codeTemplate, ownerKind, ownerType, parameters]) => ({
-    id, groupId, name, description, icon: ownerKind === 'activity' ? 'activity' : 'mouse-pointer-click', ownerType,
-    parameters, spec: ownerKind === 'activity' ? '### ' + name.replace(/([A-Z])/g, ' $1').toLowerCase() : '### ' + name.toLowerCase(),
-    codeTemplate, imports: [], builtIn: true
-  }))
+  const eventDefinitions: EventDefinition[] = [
+    ...eventSpecs.map(([id, groupId, name, description, codeTemplate, ownerKind, ownerType, parameters]): EventDefinition => ({
+      id, groupId, name, description, icon: ownerKind === 'activity' ? 'activity' : 'mouse-pointer-click', ownerType,
+      parameters, spec: ownerKind === 'activity' ? '### ' + name.replace(/([A-Z])/g, ' $1').toLowerCase() : '### ' + name.toLowerCase(),
+      codeTemplate, imports: [], builtIn: true
+    })),
+    ...androidExtraEvents
+  ]
   eventGroups.forEach((group) => { group.eventDefinitionIds = eventDefinitions.filter((definition) => definition.groupId === group.id).map((definition) => definition.id) })
   const activities: Record<string, ActivityProgrammingState> = {}
   for (const item of activityIds) activities[item.id] = { activityId: item.id, componentInstances: [], eventInstances: [], blocks: {} }
@@ -319,7 +331,7 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     schemaVersion: 2,
     palettes,
     blockDefinitions: definitions,
-    componentDefinitions: [],
+    componentDefinitions: androidExtraComponents,
     eventGroups,
     eventDefinitions,
     listenerTemplates: [],
@@ -588,6 +600,7 @@ export interface ResolvedComponentRequirements {
   declarations: string[]
   initialization: string[]
   cleanup: string[]
+  permissions: string[]
 }
 
 export const resolveComponentRequirements = (
@@ -597,6 +610,7 @@ export const resolveComponentRequirements = (
   const byId = new Map(definitions.map((item) => [item.id, item]))
   const imports = new Set<string>()
   const dependencies = new Set<string>()
+  const permissions = new Set<string>()
   const declarations: string[] = []
   const initialization: string[] = []
   const cleanup: string[] = []
@@ -605,6 +619,7 @@ export const resolveComponentRequirements = (
     if (!definition) continue
     definition.imports.forEach((item) => imports.add(item))
     definition.dependencies.forEach((item) => dependencies.add(item))
+    ;(definition.permissions ?? []).forEach((item) => permissions.add(item))
     const rawVariableType = definition.variableTypeName.split('<')[0].trim()
     if (/^[a-z][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)+$/.test(rawVariableType) && !rawVariableType.startsWith('java.lang.')) {
       imports.add(rawVariableType)
@@ -617,5 +632,5 @@ export const resolveComponentRequirements = (
     if (definition.initializationTemplate.trim()) initialization.push(applyTemplate(definition.initializationTemplate, values, positional).replaceAll('###', values.instanceName))
     if (definition.cleanupTemplate.trim()) cleanup.push(applyTemplate(definition.cleanupTemplate, values, positional).replaceAll('###', values.instanceName))
   }
-  return { imports: [...imports].sort(), dependencies: [...dependencies].sort(), declarations, initialization, cleanup }
+  return { imports: [...imports].sort(), dependencies: [...dependencies].sort(), permissions: [...permissions].sort(), declarations, initialization, cleanup }
 }
