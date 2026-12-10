@@ -177,11 +177,11 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     const backgroundAttr = component.background && component.background !== 'transparent'
       ? ` android:background="${background}"`
       : ''
-    const sizeAttrs = `android:layout_width="${width}"\\n        android:layout_height="${height}"${layoutExtra}`
+    const sizeAttrs = `android:layout_width="${width}"\n        android:layout_height="${height}"${layoutExtra}`
 
     if (component.kind === 'container' || component.kind === 'row' || component.kind === 'column') {
       const orientation = component.kind === 'row' ? 'horizontal' : 'vertical'
-      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\\n')
+      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
       return `    <LinearLayout
         android:id="@+id/${id}"
         ${sizeAttrs}
@@ -258,7 +258,7 @@ ${children}
         android:textSize="${Math.max(8, Math.min(40, component.fontSize ?? 14))}sp"${viewExtra}${backgroundAttr} />`
   }
 
-  const roots = (byParent.get(null) ?? []).map((component) => render(component, new Set())).join('\\n')
+  const roots = (byParent.get(null) ?? []).map((component) => render(component, new Set())).join('\n')
   return `<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
