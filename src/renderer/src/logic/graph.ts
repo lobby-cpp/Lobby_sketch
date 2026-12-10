@@ -2,6 +2,22 @@ export type LogicNodeType = 'event' | 'message' | 'navigate' | 'set-variable' | 
 export type LogicConditionOperator = 'equals' | 'not-equals' | 'contains' | 'is-empty' | 'not-empty'
 export type LogicEdgePort = 'next' | 'true' | 'false'
 
+export interface LogicNodeDefinition {
+  type: LogicNodeType
+  label: string
+  description: string
+  category: 'trigger' | 'actions' | 'flow'
+  outputs: readonly LogicEdgePort[]
+}
+
+export const logicNodeRegistry: readonly LogicNodeDefinition[] = [
+  { type: 'event', label: 'Button Clicked', description: 'Starts when a button is pressed', category: 'trigger', outputs: ['next'] },
+  { type: 'message', label: 'Show Message', description: 'Display a notice in the phone preview', category: 'actions', outputs: ['next'] },
+  { type: 'navigate', label: 'Navigate', description: 'Open another screen in the project', category: 'actions', outputs: ['next'] },
+  { type: 'set-variable', label: 'Set Variable', description: 'Store a value in project data', category: 'actions', outputs: ['next'] },
+  { type: 'condition', label: 'If / Else', description: 'Choose a path based on a variable', category: 'flow', outputs: ['true', 'false'] }
+]
+
 export interface LogicNode {
   id: string
   type: LogicNodeType
