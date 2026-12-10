@@ -1,0 +1,712 @@
+export interface AndroidScreenComponent {
+  id: string
+  kind: string
+  text: string
+  hint?: string
+  fontSize?: number
+  textColor?: string
+  background?: string
+  align?: 'left' | 'center' | 'right'
+  width?: string
+  parentId?: string | null
+  onClickAction?: 'none' | 'navigate' | 'message'
+  targetScreenId?: string
+  clickMessage?: string
+}
+
+export interface AndroidScreenEvent {
+  id: string
+  componentId: string
+  nodes: Array<{
+    id: string
+    type: string
+    message?: string
+    targetScreenId?: string
+    variableName?: string
+    value?: string
+    conditionVariable?: string
+    conditionOperator?: string
+    conditionValue?: string
+  }>
+  edges: Array<{ id: string; from: string; to: string; port: 'next' | 'true' | 'false' }>
+}
+
+export interface AndroidProjectModel {
+  name: string
+  packageName: string
+  screens: Array<{
+    id: string
+    name: string
+    components: AndroidScreenComponent[]
+    events?: AndroidScreenEvent[]
+  }>
+  variables?: Record<string, string>
+}
+
+export interface GeneratedAndroidFile {
+  path: string
+  content: string
+}
+
+const ANDROID_GRADLE_PLUGIN = '8.13.2'
+const GRADLE_VERSION = '8.13'
+const COMPILE_SDK = 36
+const TARGET_SDK = 36
+const MIN_SDK = 23
+
+const xmlEscape = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+
+const javaString = (value: string): string =>
+  '"' + value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\t/g, '\\t') + '"'
+
+const safeResourceName = (value: string): string => {
+  const result = value.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '')
+  return /^[a-z]/.test(result) ? result : 'item_' + (result || 'view')
+}
+
+const safeClassName = (value: string): string => {
+  const words = value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^a-zA-Z0-9]+/).filter(Boolean)
+  const result = words.map((word) => word[0].toUpperCase() + word.slice(1)).join('')
+  return /^[A-Z]/.test(result) ? result : 'Screen' + result
+}
+
+const safePackageName = (value: string): string => {
+  const parts = value.split('.').map((part) => part.toLowerCase().replace(/[^a-z0-9_]/g, '_'))
+  const valid = parts.map((part) => /^[a-z_]/.test(part) ? part : 'app_' + part).filter(Boolean)
+  return valid.length >= 2 ? valid.join('.') : 'com.lobbydroid.generatedapp'
+}
+
+const validColor = (value: string | undefined, fallback: string): string => {
+  if (!value) return fallback
+  return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value) ? value : fallback
+}
+
+const xmlWidth = (value: string | undefined): string => {
+  if (value === 'fit') return 'wrap_content'
+  if (value && /^\d+(\.\d+)?dp$/.test(value)) return value
+  return 'match_parent'
+}
+
+const makeComponentIds = (components: AndroidScreenComponent[]): Map<string, string> => {
+  const used = new Set<string>()
+  const ids = new Map<string, string>()
+  for (const component of components) {
+    const base = 'view_' + safeResourceName(component.id)
+    let candidate = base
+    let suffix = 2
+    while (used.has(candidate)) candidate = base + '_' + suffix++
+    used.add(candidate)
+    ids.set(component.id, candidate)
+  }
+  return ids
+}
+
+const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string => {
+  const components = Array.isArray(screen.components) ? screen.components : []
+  const ids = makeComponentIds(components)
+  const byParent = new Map<string | null, AndroidScreenComponent[]>()
+  const knownIds = new Set(components.map((item) => item.id))
+
+  for (const component of components) {
+    const parentId = component.parentId && knownIds.has(component.parentId) ? component.parentId : null
+    byParent.set(parentId, [...(byParent.get(parentId) ?? []), component])
+  }
+
+  const render = (component: AndroidScreenComponent, stack: Set<string>): string => {
+    if (stack.has(component.id)) return ''
+    const nextStack = new Set(stack).add(component.id)
+    const id = ids.get(component.id) ?? 'view_' + safeResourceName(component.id)
+    const width = xmlWidth(component.width)
+    const text = xmlEscape(component.text ?? '')
+    const textColor = validColor(component.textColor, '#29233C')
+    const background = validColor(component.background, '#FFFFFF')
+    const backgroundAttr = component.background && component.background !== 'transparent'
+      ? ` android:background="${background}"`
+      : ''
+
+    if (component.kind === 'container' || component.kind === 'row' || component.kind === 'column') {
+      const orientation = component.kind === 'row' ? 'horizontal' : 'vertical'
+      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
+      return `    <LinearLayout
+        android:id="@+id/${id}"
+        android:layout_width="${width}"
+        android:layout_height="wrap_content"
+        android:orientation="${orientation}"
+        android:padding="10dp"${backgroundAttr}>
+${children}
+    </LinearLayout>`
+    }
+
+    if (component.kind === 'spacer') {
+      return `    <View android:id="@+id/${id}" android:layout_width="match_parent" android:layout_height="24dp" />`
+    }
+
+    if (component.kind === 'button') {
+      return `    <Button
+        android:id="@+id/${id}"
+        android:layout_width="${width}"
+        android:layout_height="wrap_content"
+        android:text="${text}"
+        android:textColor="${textColor}"
+        android:backgroundTint="${background}"
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp" />`
+    }
+
+    if (component.kind === 'input') {
+      return `    <EditText
+        android:id="@+id/${id}"
+        android:layout_width="${width}"
+        android:layout_height="wrap_content"
+        android:hint="${xmlEscape(component.hint || 'Enter text...')}"
+        android:textColor="${textColor}"
+        android:backgroundTint="${background}"
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp" />`
+    }
+
+    if (component.kind === 'switch') {
+      return `    <Switch
+        android:id="@+id/${id}"
+        android:layout_width="${width}"
+        android:layout_height="wrap_content"
+        android:text="${text}"
+        android:textColor="${textColor}" />`
+    }
+
+    if (component.kind === 'image') {
+      return `    <TextView
+        android:id="@+id/${id}"
+        android:layout_width="${width}"
+        android:layout_height="120dp"
+        android:gravity="center"
+        android:text="${text || 'Add image'}"
+        android:textColor="${textColor}"${backgroundAttr} />`
+    }
+
+    const gravity = component.align === 'center' ? 'center' : component.align === 'right' ? 'end' : 'start'
+    return `    <TextView
+        android:id="@+id/${id}"
+        android:layout_width="${width}"
+        android:layout_height="wrap_content"
+        android:gravity="${gravity}"
+        android:text="${text}"
+        android:textColor="${textColor}"
+        android:textSize="${Math.max(8, Math.min(40, component.fontSize ?? 14))}sp"${backgroundAttr} />`
+  }
+
+  const roots = (byParent.get(null) ?? []).map((component) => render(component, new Set())).join('\n')
+  return `<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+${roots}
+    </LinearLayout>
+</ScrollView>
+`
+}
+
+const activitySource = (
+  packageName: string,
+  className: string,
+  screen: AndroidProjectModel['screens'][number],
+  classNamesByScreenId: Map<string, string>
+): string => {
+  const components = screen.components ?? []
+  const componentIds = makeComponentIds(components)
+  const buttonBindings: string[] = []
+  const eventMethods: string[] = []
+
+  for (const component of components.filter((item) => item.kind === 'button')) {
+    const viewId = componentIds.get(component.id)
+    if (!viewId) continue
+    const event = (screen.events ?? []).find((item) => item.componentId === component.id)
+    if (event) {
+      const methodName = 'runEvent_' + safeResourceName(event.id)
+      buttonBindings.push(`        Button ${viewId} = findViewById(R.id.${viewId});
+        ${viewId}.setOnClickListener(v -> ${methodName}());`)
+      eventMethods.push(buildEventMethod(event, methodName, classNamesByScreenId, className))
+    } else if (component.onClickAction === 'message') {
+      buttonBindings.push(`        Button ${viewId} = findViewById(R.id.${viewId});
+        ${viewId}.setOnClickListener(v -> Toast.makeText(this, ${javaString(component.clickMessage || 'Button clicked!')}, Toast.LENGTH_SHORT).show());`)
+    } else if (component.onClickAction === 'navigate' && component.targetScreenId) {
+      const target = classNamesByScreenId.get(component.targetScreenId)
+      if (target) {
+        buttonBindings.push(`        Button ${viewId} = findViewById(R.id.${viewId});
+        ${viewId}.setOnClickListener(v -> startActivity(new Intent(${className}.this, ${target}.class))); `)
+      }
+    }
+  }
+
+  return `package ${packageName};
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
+import android.widget.Toast;
+
+public class ${className} extends Activity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_${safeResourceName(screen.id)});
+${buttonBindings.join('\n')}
+    }
+
+${eventMethods.join('\n\n')}
+}
+`
+}
+
+const buildEventMethod = (
+  event: AndroidScreenEvent,
+  methodName: string,
+  classNamesByScreenId: Map<string, string>,
+  currentClassName: string
+): string => {
+  const outgoing = new Map<string, AndroidScreenEvent['edges']>()
+  for (const edge of event.edges ?? []) outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
+  const edgeTarget = (nodeId: string, port: 'next' | 'true' | 'false') =>
+    outgoing.get(nodeId)?.find((edge) => edge.port === port)?.to ?? null
+  const nodeCases = event.nodes.map((node) => {
+    let body = ''
+    if (node.type === 'message') {
+      body += `                    Toast.makeText(this, ${javaString(node.message || 'Button clicked!')}, Toast.LENGTH_SHORT).show();\n`
+      body += `                    __node = ${edgeTarget(node.id, 'next') ? javaString(edgeTarget(node.id, 'next')!) : 'null'};\n`
+    } else if (node.type === 'set-variable') {
+      const variableName = (node.variableName ?? '').trim()
+      if (variableName) body += `                    AppState.variables.put(${javaString(variableName)}, ${javaString(node.value ?? '')});\n`
+      body += `                    __node = ${edgeTarget(node.id, 'next') ? javaString(edgeTarget(node.id, 'next')!) : 'null'};\n`
+    } else if (node.type === 'condition') {
+      const variable = `AppState.variables.getOrDefault(${javaString(node.conditionVariable ?? '')}, "")`
+      const comparison = javaString(node.conditionValue ?? '')
+      let predicate = `${comparison}.equals(${variable})`
+      if (node.conditionOperator === 'not-equals') predicate = '!' + predicate
+      if (node.conditionOperator === 'contains') predicate = `${variable}.contains(${comparison})`
+      if (node.conditionOperator === 'is-empty') predicate = `${variable}.trim().isEmpty()`
+      if (node.conditionOperator === 'not-empty') predicate = `!${variable}.trim().isEmpty()`
+      const yes = edgeTarget(node.id, 'true')
+      const no = edgeTarget(node.id, 'false')
+      body += `                    if (${predicate}) { __node = ${yes ? javaString(yes) : 'null'}; } else { __node = ${no ? javaString(no) : 'null'}; }\n`
+    } else if (node.type === 'navigate') {
+      const target = node.targetScreenId ? classNamesByScreenId.get(node.targetScreenId) : undefined
+      if (target) {
+        body += `                    startActivity(new Intent(${currentClassName}.this, ${target}.class));\n`
+      } else {
+        body += `                    Toast.makeText(this, "Select a valid destination screen in LobbyDroid.", Toast.LENGTH_SHORT).show();\n`
+      }
+      body += '                    __node = null;\n'
+    } else {
+      body += `                    __node = ${edgeTarget(node.id, 'next') ? javaString(edgeTarget(node.id, 'next')!) : 'null'};\n`
+    }
+    return `                case ${javaString(node.id)}: {
+${body}                    break;
+                }`
+  }).join('\n')
+
+  const triggerId = event.nodes.find((node) => node.type === 'event')?.id
+  return `    private void ${methodName}() {
+        String __node = ${triggerId ? javaString(triggerId) : 'null'};
+        int __steps = 0;
+        while (__node != null && __steps++ < 200) {
+            switch (__node) {
+${nodeCases}
+                default: {
+                    __node = null;
+                    break;
+                }
+            }
+        }
+        if (__steps >= 200) {
+            Toast.makeText(this, "Logic stopped after 200 steps.", Toast.LENGTH_SHORT).show();
+        }
+    }`
+}
+
+const powershellSdkSetup = (): string => `param(
+    [string]$SdkRoot = "$env:LOCALAPPDATA\\Android\\Sdk"
+)
+
+$ErrorActionPreference = "Stop"
+Write-Host "LobbyDroid Android SDK setup" -ForegroundColor Cyan
+Write-Host "SDK directory: $SdkRoot"
+
+$java = Get-Command java -ErrorAction SilentlyContinue
+if (-not $java) {
+    throw "Java 17 or newer is required. Install Android Studio (which includes a Java runtime) or a JDK 17+ and make java available in PATH."
+}
+
+$versionText = (& java -version 2>&1 | Out-String)
+if ($versionText -match 'version "?(\d+)') {
+    if ([int]$Matches[1] -lt 17) { throw "Java 17 or newer is required. Found: $versionText" }
+}
+
+New-Item -ItemType Directory -Force -Path $SdkRoot | Out-Null
+$cmdlineTools = Join-Path $SdkRoot "cmdline-tools"
+$latestTools = Join-Path $cmdlineTools "latest"
+New-Item -ItemType Directory -Force -Path $cmdlineTools | Out-Null
+
+if (-not (Test-Path (Join-Path $latestTools "bin\\sdkmanager.bat"))) {
+    $downloadUrl = "https://dl.google.com/android/repository/commandlinetools-win-15859902_latest.zip"
+    $archive = Join-Path $env:TEMP "lobbydroid-android-commandlinetools.zip"
+    $extract = Join-Path $env:TEMP ("lobbydroid-android-tools-" + [guid]::NewGuid().ToString("N"))
+    Write-Host "Downloading official Android command-line tools..."
+    Invoke-WebRequest -UseBasicParsing -Uri $downloadUrl -OutFile $archive
+    Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+    $sourceTools = Join-Path $extract "cmdline-tools"
+    if (-not (Test-Path $sourceTools)) { throw "The downloaded Android tools archive did not contain cmdline-tools." }
+    if (Test-Path $latestTools) { Remove-Item -LiteralPath $latestTools -Recurse -Force }
+    Move-Item -LiteralPath $sourceTools -Destination $latestTools
+    Remove-Item -LiteralPath $archive -Force
+    Remove-Item -LiteralPath $extract -Recurse -Force
+}
+
+$sdkManager = Join-Path $latestTools "bin\\sdkmanager.bat"
+if (-not (Test-Path $sdkManager)) { throw "sdkmanager.bat was not found under $latestTools." }
+
+Write-Host "Accept the Android SDK package licences when prompted."
+& $sdkManager "--sdk_root=$SdkRoot" --licenses
+if ($LASTEXITCODE -ne 0) { throw "Android SDK licence setup failed." }
+
+Write-Host "Installing platform-tools, Android API 36, and Build Tools 35.0.0..."
+& $sdkManager "--sdk_root=$SdkRoot" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
+
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$sdkForProperties = $SdkRoot.Replace("\\", "/")
+Set-Content -Path (Join-Path $projectRoot "local.properties") -Value "sdk.dir=$sdkForProperties" -Encoding ASCII
+Write-Host "SDK configured. local.properties has been written to the project root." -ForegroundColor Green
+Write-Host "Build with: .\\gradlew.bat assembleDebug"
+`
+
+const gradlewBat = `@echo off
+setlocal
+set "GRADLE_VERSION=${GRADLE_VERSION}"
+set "GRADLE_BASE=%USERPROFILE%\\.gradle\\lobbydroid"
+set "GRADLE_HOME=%GRADLE_BASE%\\gradle-%GRADLE_VERSION%"
+if not exist "%GRADLE_HOME%\\bin\\gradle.bat" (
+  echo Downloading Gradle %GRADLE_VERSION% for the first build...
+  if not exist "%GRADLE_BASE%" mkdir "%GRADLE_BASE%"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $zip=Join-Path $env:TEMP 'lobbydroid-gradle-${GRADLE_VERSION}.zip'; Invoke-WebRequest -UseBasicParsing 'https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip' -OutFile $zip; Expand-Archive -LiteralPath $zip -DestinationPath '%GRADLE_BASE%' -Force; Remove-Item $zip -Force"
+  if errorlevel 1 exit /b %errorlevel%
+)
+call "%GRADLE_HOME%\\bin\\gradle.bat" %*
+exit /b %errorlevel%
+`
+
+const gradlewUnix = `#!/usr/bin/env sh
+set -eu
+GRADLE_VERSION=${GRADLE_VERSION}
+GRADLE_BASE="${HOME}/.gradle/lobbydroid"
+GRADLE_HOME="${GRADLE_BASE}/gradle-${GRADLE_VERSION}"
+if [ ! -x "${GRADLE_HOME}/bin/gradle" ]; then
+  echo "Downloading Gradle ${GRADLE_VERSION} for the first build..."
+  mkdir -p "${GRADLE_BASE}"
+  ARCHIVE="${TMPDIR:-/tmp}/lobbydroid-gradle-${GRADLE_VERSION}.zip"
+  curl -fL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "${ARCHIVE}"
+  unzip -q -o "${ARCHIVE}" -d "${GRADLE_BASE}"
+  rm -f "${ARCHIVE}"
+fi
+exec "${GRADLE_HOME}/bin/gradle" "$@"
+`
+
+export const generateAndroidProject = (project: AndroidProjectModel): GeneratedAndroidFile[] => {
+  const packageName = safePackageName(project.packageName || 'com.lobbydroid.generatedapp')
+  const packagePath = packageName.replace(/\./g, '/')
+  const appName = project.name.trim() || 'LobbyDroid App'
+  const screens = project.screens.length > 0 ? project.screens : [{ id: 'main', name: 'MainActivity', components: [], events: [] }]
+  const classNamesByScreenId = new Map<string, string>()
+  const usedClassNames = new Set<string>()
+
+  screens.forEach((screen, index) => {
+    const base = safeClassName(screen.name || 'Screen') + 'Activity'
+    let candidate = base
+    let suffix = 2
+    while (usedClassNames.has(candidate)) candidate = base + suffix++
+    usedClassNames.add(candidate)
+    classNamesByScreenId.set(screen.id, candidate)
+    if (index === 0 && candidate !== 'MainActivity') {
+      // The first project screen remains the launcher regardless of its display name.
+    }
+  })
+
+  const files: GeneratedAndroidFile[] = []
+  const add = (path: string, content: string) => files.push({ path, content })
+
+  add('settings.gradle.kts', `pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = ${javaString(appName)}
+include(":app")
+`)
+
+  add('build.gradle.kts', `plugins {
+    id("com.android.application") version "${ANDROID_GRADLE_PLUGIN}" apply false
+}
+`)
+
+  add('gradle.properties', `org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+`)
+
+  add('gradle/wrapper/gradle-wrapper.properties', `distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+`)
+
+  add('gradlew.bat', gradlewBat)
+  add('gradlew', gradlewUnix)
+
+  add('app/build.gradle.kts', `plugins {
+    id("com.android.application")
+}
+
+android {
+    namespace = "${packageName}"
+    compileSdk = ${COMPILE_SDK}
+
+    defaultConfig {
+        applicationId = "${packageName}"
+        minSdk = ${MIN_SDK}
+        targetSdk = ${TARGET_SDK}
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+`)
+
+  const manifestActivities = screens.map((screen, index) => {
+    const className = classNamesByScreenId.get(screen.id)!
+    const launcher = index === 0
+    return launcher
+      ? `        <activity android:name=".${className}" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>`
+      : `        <activity android:name=".${className}" android:exported="false" />`
+  }).join('\n')
+
+  add('app/src/main/AndroidManifest.xml', `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="true"
+        android:label="${xmlEscape(appName)}"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+${manifestActivities}
+    </application>
+</manifest>
+`)
+
+  add(`app/src/main/java/${packagePath}/AppState.java`, `package ${packageName};
+
+import java.util.HashMap;
+import java.util.Map;
+
+public final class AppState {
+    public static final Map<String, String> variables = new HashMap<>();
+
+    private AppState() {
+    }
+}
+`)
+
+  for (const [index, screen] of screens.entries()) {
+    const className = classNamesByScreenId.get(screen.id)!
+    add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId))
+    add(`app/src/main/res/layout/activity_${safeResourceName(screen.id)}.xml`, buildLayoutXml(screen))
+  }
+
+  add('tools/setup-android-sdk.ps1', powershellSdkSetup())
+  add('local.properties.example', 'sdk.dir=C:/Users/YourUser/AppData/Local/Android/Sdk\n')
+  add('.gitignore', `.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+`)
+
+  add('README-BUILD.md', `# Building ${appName}
+
+This project was generated by LobbyDroid.
+
+## Requirements
+
+- JDK 17 or newer
+- Android SDK Platform 36
+- Android SDK Build Tools 35.0.0
+- Android SDK Platform Tools
+- Internet access for the first Gradle build
+
+## Set up the Android SDK (Windows)
+
+Open PowerShell in this project folder and run:
+
+\`\`\`powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\\tools\\setup-android-sdk.ps1
+\`\`\`
+
+The setup script downloads Google's official Android command-line tools, installs Platform Tools, Android API 36, and Build Tools 35.0.0, accepts the SDK licences interactively, and writes a machine-local \`local.properties\` file.
+
+Alternatively, install Android Studio and select the SDK location configured by its SDK Manager.
+
+## Build a debug APK
+
+\`\`\`powershell
+.\\gradlew.bat assembleDebug
+\`\`\`
+
+The APK is written to \`app/build/outputs/apk/debug/app-debug.apk\`.
+
+## Open in Android Studio
+
+Open this folder as an existing project. Android Studio will sync the Gradle project and use the SDK configured on your machine.
+
+## Notes
+
+- Generated Java and XML are a starting point and should be reviewed before release.
+- Image components are emitted as visual placeholders until image assets are supported by the exporter.
+- App variables currently live in process memory; persistent storage and a broader Android component runtime are planned.
+- The first build downloads the Gradle distribution and Android Gradle Plugin dependencies.
+`)
+
+  return files
+}
+
+const crcTable = (() => {
+  const table = new Uint32Array(256)
+  for (let i = 0; i < 256; i++) {
+    let crc = i
+    for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1)
+    table[i] = crc >>> 0
+  }
+  return table
+})()
+
+const crc32 = (bytes: Uint8Array): number => {
+  let crc = 0xffffffff
+  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+const write16 = (view: DataView, offset: number, value: number) => view.setUint16(offset, value, true)
+const write32 = (view: DataView, offset: number, value: number) => view.setUint32(offset, value >>> 0, true)
+
+const concatBytes = (parts: Uint8Array[]): Uint8Array => {
+  const total = parts.reduce((sum, part) => sum + part.byteLength, 0)
+  const output = new Uint8Array(total)
+  let offset = 0
+  for (const part of parts) {
+    output.set(part, offset)
+    offset += part.byteLength
+  }
+  return output
+}
+
+export const createAndroidProjectZip = (files: GeneratedAndroidFile[]): Blob => {
+  const encoder = new TextEncoder()
+  const localParts: Uint8Array[] = []
+  const centralParts: Uint8Array[] = []
+  let localOffset = 0
+  const now = new Date()
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2)
+  const dosDate = ((Math.max(1980, now.getFullYear()) - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()
+
+  for (const file of files) {
+    const name = encoder.encode(file.path.replace(/\\/g, '/'))
+    const data = encoder.encode(file.content)
+    const checksum = crc32(data)
+    const localHeader = new Uint8Array(30 + name.length)
+    const local = new DataView(localHeader.buffer)
+    write32(local, 0, 0x04034b50)
+    write16(local, 4, 20)
+    write16(local, 6, 0x0800)
+    write16(local, 8, 0)
+    write16(local, 10, dosTime)
+    write16(local, 12, dosDate)
+    write32(local, 14, checksum)
+    write32(local, 18, data.length)
+    write32(local, 22, data.length)
+    write16(local, 26, name.length)
+    write16(local, 28, 0)
+    localHeader.set(name, 30)
+    localParts.push(localHeader, data)
+
+    const centralHeader = new Uint8Array(46 + name.length)
+    const central = new DataView(centralHeader.buffer)
+    write32(central, 0, 0x02014b50)
+    write16(central, 4, (3 << 8) | 20)
+    write16(central, 6, 20)
+    write16(central, 8, 0x0800)
+    write16(central, 10, 0)
+    write16(central, 12, dosTime)
+    write16(central, 14, dosDate)
+    write32(central, 16, checksum)
+    write32(central, 20, data.length)
+    write32(central, 24, data.length)
+    write16(central, 28, name.length)
+    write16(central, 30, 0)
+    write16(central, 32, 0)
+    write16(central, 34, 0)
+    write16(central, 36, 0)
+    const executable = file.path === 'gradlew' || file.path.endsWith('.sh')
+    write32(central, 38, ((executable ? 0o100755 : 0o100644) << 16) >>> 0)
+    write32(central, 42, localOffset)
+    centralHeader.set(name, 46)
+    centralParts.push(centralHeader)
+
+    localOffset += localHeader.length + data.length
+  }
+
+  const centralDirectory = concatBytes(centralParts)
+  const end = new Uint8Array(22)
+  const endView = new DataView(end.buffer)
+  write32(endView, 0, 0x06054b50)
+  write16(endView, 4, 0)
+  write16(endView, 6, 0)
+  write16(endView, 8, files.length)
+  write16(endView, 10, files.length)
+  write32(endView, 12, centralDirectory.length)
+  write32(endView, 16, localOffset)
+  write16(endView, 20, 0)
+
+  return new Blob([concatBytes([...localParts, centralDirectory, end])], { type: 'application/zip' })
+}
