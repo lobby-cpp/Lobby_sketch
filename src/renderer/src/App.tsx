@@ -1,0 +1,119 @@
+import { useState } from 'react'
+import {
+  Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
+  Command, Folder, FolderOpen, Grid2X2, LayoutDashboard, Layers3,
+  Plus, Search, Settings2, Smartphone, Sparkles, Terminal, WandSparkles,
+  Workflow, Zap
+} from 'lucide-react'
+
+type View = 'overview' | 'designer' | 'logic' | 'code'
+
+const recentProjects = [
+  { name: 'My First App', packageName: 'com.example.myfirstapp', updated: 'Today', color: 'violet' },
+  { name: 'Habit Tracker', packageName: 'com.lobby.habittracker', updated: 'Yesterday', color: 'blue' },
+  { name: 'Campus Connect', packageName: 'com.lobby.campusconnect', updated: '3 days ago', color: 'orange' }
+]
+
+function App() {
+  const [view, setView] = useState<View>('overview')
+  const [activeProject, setActiveProject] = useState('My First App')
+  const [showNewProject, setShowNewProject] = useState(false)
+  const [projectName, setProjectName] = useState('Untitled App')
+  const [createdProjects, setCreatedProjects] = useState<string[]>([])
+
+  const openProject = (name: string) => {
+    setActiveProject(name)
+    setView('designer')
+  }
+
+  const createProject = () => {
+    const cleanName = projectName.trim()
+    if (!cleanName) return
+    setCreatedProjects((items) => [cleanName, ...items])
+    setActiveProject(cleanName)
+    setShowNewProject(false)
+    setProjectName('Untitled App')
+    setView('designer')
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark"><Blocks size={20} strokeWidth={2.4} /></div>
+          <div><div className="brand-name">Lobby<span>Droid</span></div><div className="brand-caption">ANDROID STUDIO, REIMAGINED</div></div>
+        </div>
+
+        <button className={`workspace-switcher ${view === 'overview' ? 'selected' : ''}`} onClick={() => setView('overview')}>
+          <div className="workspace-icon"><LayoutDashboard size={16} /></div>
+          <span>Workspace</span><ChevronDown size={15} className="muted-icon" />
+        </button>
+
+        <div className="side-label">BUILD</div>
+        <nav className="nav-list">
+          <button className={view === 'designer' ? 'nav-item active' : 'nav-item'} onClick={() => setView('designer')}><Smartphone size={17} /> <span>UI Designer</span><span className="nav-pill">NEW</span></button>
+          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Workflow size={17} /> <span>Logic Builder</span></button>
+          <button className={view === 'code' ? 'nav-item active' : 'nav-item'} onClick={() => setView('code')}><Code2 size={17} /> <span>Code Editor</span></button>
+        </nav>
+
+        <div className="side-label projects-label">PROJECTS <button title="New project" onClick={() => setShowNewProject(true)}><Plus size={15} /></button></div>
+        <div className="project-nav">
+          {[...createdProjects, ...recentProjects.map((p) => p.name)].map((name, index) => (
+            <button key={name} className={activeProject === name && view !== 'overview' ? 'project-link chosen' : 'project-link'} onClick={() => openProject(name)}>
+              {index === 0 && createdProjects.includes(name) ? <FolderOpen size={15} /> : <Folder size={15} />}
+              <span>{name}</span><span className="project-dot" />
+            </button>
+          ))}
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="help-card"><div className="help-icon"><Sparkles size={16} /></div><div><strong>Made for makers</strong><p>Build something brilliant today.</p></div></div>
+          <button className="nav-item settings-link"><Settings2 size={17} /><span>Preferences</span></button>
+          <div className="profile-row"><div className="avatar">L</div><div className="profile-copy"><strong>Local workspace</strong><span>Free · Personal</span></div><CircleHelp size={16} className="muted-icon" /></div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Logic Builder' : 'Code Editor'}</span></>}</div>
+          <div className="top-actions"><div className="search-box"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></div><button className="icon-button" title="Help"><CircleHelp size={17} /></button><div className="top-avatar">L</div></div>
+        </header>
+
+        {view === 'overview' ? (
+          <section className="dashboard page-enter">
+            <div className="welcome-row"><div><div className="eyebrow"><span className="status-dot" /> YOUR CREATIVE WORKSPACE</div><h1>Build apps.<br /><span>Bring ideas to life.</span></h1><p className="welcome-copy">Everything you need to turn a spark of an idea into an Android app.</p></div><div className="hero-art"><div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-phone"><div className="phone-camera" /><div className="phone-screen"><div className="screen-top"><span /><span /></div><div className="screen-card"><div /><div /><div /></div><div className="screen-button" /></div></div><div className="float-chip chip-one"><WandSparkles size={15} /> Visual builder</div><div className="float-chip chip-two"><Zap size={15} /> Instant ideas</div></div></div>
+            <div className="quick-actions"><button className="primary-button" onClick={() => setShowNewProject(true)}><Plus size={17} /> Create new project</button><button className="secondary-button" onClick={() => openProject('My First App')}><FolderOpen size={16} /> Open a project</button><div className="shortcut-hint"><Command size={13} /> Your next big idea starts here</div></div>
+            <div className="section-heading"><div><h2>Recent projects</h2><p>Pick up right where you left off.</p></div><button className="text-button" onClick={() => setShowNewProject(true)}>View all <ChevronRight size={14} /></button></div>
+            <div className="project-grid">
+              {recentProjects.map((project) => <button className="project-card" key={project.name} onClick={() => openProject(project.name)}><div className={`project-art ${project.color}`}><div className="mini-device"><div className="mini-device-top" /><div className="mini-device-content"><span /><span /><span /></div></div><div className="project-art-icon">{project.color === 'violet' ? <Layers3 size={17} /> : project.color === 'blue' ? <Grid2X2 size={17} /> : <Zap size={17} />}</div></div><div className="project-card-info"><div><strong>{project.name}</strong><span>{project.packageName}</span></div><span className="project-updated">{project.updated}</span></div></button>)}
+            </div>
+            <div className="bottom-banner"><div className="banner-icon"><Zap size={18} /></div><div><strong>Your toolkit, without the complexity.</strong><p>Design screens visually, connect logic, and generate Android code — all in one place.</p></div><button onClick={() => setView('designer')}>Explore the designer <ChevronRight size={14} /></button></div>
+          </section>
+        ) : (
+          <section className="editor-page page-enter">
+            <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>Bring your app together, one component at a time.</p></div><div className="editor-actions"><button className="secondary-button"><Terminal size={15} /> Build settings</button><button className="primary-button"><Zap size={15} /> Build APK</button></div></div>
+            <div className="editor-tabs">{(['designer', 'logic', 'code'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : <Braces size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : 'Code'}</button>)}</div>
+            {view === 'designer' && <div className="workbench"><div className="tool-panel"><div className="panel-title">COMPONENTS <Search size={14} /></div><div className="component-group">LAYOUT</div>{[['Box', Box], ['Container', Layers3], ['Row', Grid2X2], ['Column', Grid2X2]].map(([label, Icon]: any) => <div className="component-item" key={label}><Icon size={15} /><span>{label}</span><Plus size={13} /></div>)}<div className="component-group">BASIC</div>{[['Text', Braces], ['Button', Box], ['Image', Grid2X2], ['Input', Code2]].map(([label, Icon]: any) => <div className="component-item" key={label}><Icon size={15} /><span>{label}</span><Plus size={13} /></div>)}</div><div className="canvas-area"><div className="canvas-toolbar"><span>ACTIVITY_MAIN.XML</span><div><span className="device-select"><Smartphone size={13} /> Pixel 7 <ChevronDown size={12} /></span><span className="zoom-label">100%</span></div></div><div className="device-stage"><div className="device-frame"><div className="device-notch" /><div className="device-content"><div className="preview-status"><span>9:41</span><span>●●●</span></div><div className="preview-appbar">My First App <span>⋮</span></div><div className="preview-body"><div className="preview-welcome">Hello, world!</div><div className="preview-subtitle">Your app starts here.</div><div className="preview-button">Get started</div></div></div></div></div><div className="canvas-footer"><span><span className="status-dot" /> All changes saved locally</span><span>360 × 800 dp</span></div></div><div className="inspector-panel"><div className="panel-title">PROPERTIES</div><div className="empty-inspector"><div className="empty-inspector-icon"><Settings2 size={19} /></div><strong>Select a component</strong><p>Choose an element on the canvas to edit its properties.</p></div></div></div>}
+            {view === 'logic' && <div className="placeholder-workspace"><div className="placeholder-icon"><Workflow size={28} /></div><h2>Logic Builder</h2><p>Visual event blocks are coming in the next milestone.</p><div className="coming-tag">IN DEVELOPMENT</div></div>}
+            {view === 'code' && <div className="code-workspace"><div className="code-sidebar"><span>PROJECT FILES</span><div><FolderOpen size={14} /> app</div><div className="file-active"><Braces size={14} /> MainActivity.java</div><div><Folder size={14} /> res</div><div><Folder size={14} /> assets</div></div><div className="code-content"><div className="code-filebar"><Braces size={14} /> MainActivity.java <span>READ ONLY PREVIEW</span></div><pre><code>{`package com.example.myapp;
+
+import android.os.Bundle;
+import androidx.appcompat.app.AppCompatActivity;
+
+public class MainActivity extends AppCompatActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+    }
+}`}</code></pre></div></div>}
+          </section>
+        )}
+      </main>
+
+      {showNewProject && <div className="modal-backdrop" onClick={() => setShowNewProject(false)}><div className="new-project-modal" onClick={(event) => event.stopPropagation()}><div className="modal-icon"><Plus size={20} /></div><h2>Create a project</h2><p>Give your next Android app a name to get started.</p><label htmlFor="project-name">PROJECT NAME</label><input id="project-name" autoFocus value={projectName} onChange={(event) => setProjectName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && createProject()} /><div className="modal-actions"><button className="secondary-button" onClick={() => setShowNewProject(false)}>Cancel</button><button className="primary-button" onClick={createProject} disabled={!projectName.trim()}>Create project <ChevronRight size={15} /></button></div></div></div>}
+    </div>
+  )
+}
+
+export default App
