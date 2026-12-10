@@ -219,8 +219,8 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       id: 'arg' + (index + 1),
       name: 'arg' + (index + 1),
       label: token.typeName ? titleCase(token.typeName) : token.dataType === 'number' ? 'Number' : token.dataType === 'boolean' ? 'Boolean' : 'Value',
-      kind: 'field',
-      dataType: token.dataType === 'component' ? 'any' : token.dataType ?? 'any',
+      kind: token.inputOnly ? 'field' : 'value',
+      dataType: token.dataType ?? 'any',
       typeName: token.typeName,
       inputOnly: token.inputOnly,
       defaultValue: '',
@@ -705,7 +705,33 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
               return <label className="ps-instance-input" key={input.id}><span>{input.label}</span><input type={input.dataType === 'number' ? 'number' : 'text'} value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} /></label>
             }
             if (input.kind === 'value') {
-              return <div className="ps-connected-input" key={input.id}><span>{input.label} <small>{input.dataType}</small></span>{childDef ? <div className="ps-connected-block"><b>{childDef.name}</b><button onClick={() => removeInputBlock(rootId, input.id)} title="Disconnect"><X size={12} /></button></div> : <select value="" onChange={(event) => event.target.value && attachInputBlock(rootId, input.id, event.target.value)}><option value="">Connect value block…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}{childDef && renderStack(childId, depth + 1, nextVisited)}</div>
+              const value = instance.fields[input.id] ?? input.defaultValue ?? ''
+              const fieldOptions = input.dataType === 'view'
+                ? screenComponents.map((item) => ({ id: item.androidId || item.id, name: item.androidId || item.text || item.kind }))
+                : input.typeName?.toLowerCase() === 'activity'
+                  ? [{ id: 'this', name: activityName }]
+                  : activity.componentInstances.filter((item) => {
+                    if (!input.typeName) return true
+                    const component = model.componentDefinitions.find((candidate) => candidate.id === item.definitionId)
+                    return Boolean(component && [component.name, component.typeName, component.variableTypeName, component.buildClass].some((name) => name.toLowerCase() === input.typeName!.toLowerCase()))
+                  }).map((item) => ({ id: item.instanceName, name: item.instanceName }))
+              const fallbackField = input.dataType === 'component' || input.dataType === 'view'
+                ? <select value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="">Choose {input.typeName || input.label}…</option>{fieldOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+                : input.dataType === 'boolean'
+                  ? <select value={value === 'false' ? 'false' : 'true'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="true">true</option><option value="false">false</option></select>
+                  : input.dataType === 'number'
+                    ? <input type="number" value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} />
+                    : <input type="text" value={value} placeholder={input.inputOnly ? 'Java expression' : 'Literal value or connect a block'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} />
+              return <div className="ps-connected-input ps-typed-input" key={input.id}>
+                <span>{input.label}<small>{input.dataType}{input.typeName ? ' · ' + input.typeName : ''}</small></span>
+                <div className="ps-value-controls">
+                  {fallbackField}
+                  <div className="ps-value-connection">
+                    {childDef ? <div className="ps-connected-block"><b>{childDef.name}</b><button onClick={() => removeInputBlock(rootId, input.id)} title="Disconnect"><X size={12} /></button></div> : <select value="" onChange={(event) => event.target.value && attachInputBlock(rootId, input.id, event.target.value)}><option value="">Connect compatible block…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}
+                  </div>
+                  {childDef && renderStack(childId, depth + 1, nextVisited)}
+                </div>
+              </div>
             }
             return <div className="ps-nested-input" key={input.id}><div><span>{input.label}</span><small>statement stack</small></div>{childDef ? <button className="ps-text-button" onClick={() => removeInputBlock(rootId, input.id)}>Disconnect stack</button> : <select value="" onChange={(event) => event.target.value && attachInputBlock(rootId, input.id, event.target.value)}><option value="">Add nested block…</option>{candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select>}{childDef && renderStack(childId, depth + 1, nextVisited)}</div>
           })}
