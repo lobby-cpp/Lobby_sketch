@@ -677,7 +677,9 @@ function App() {
       setImportError('Choose a component for this event.')
       return
     }
-    const existing = activeScreen?.events?.find((event) => event.trigger === trigger && event.componentId === componentId)
+    const existing = activeScreen?.events?.find((event) => event.componentId === componentId && (
+      event.trigger === trigger || (customEvents.find((item) => 'custom:' + item.id === event.trigger)?.baseTrigger ?? event.trigger) === baseTrigger
+    ))
     if (existing) {
       setLogicEventId(existing.id)
       const triggerId = existing.nodes.find((node) => node.type === 'event')?.id ?? ''
@@ -1100,7 +1102,9 @@ function App() {
       }
       setPreviewComponentText(nextText)
     }
-    const event = activeScreen?.events?.find((item) => item.componentId === component.id && item.trigger === trigger)
+    const event = activeScreen?.events?.find((item) => item.componentId === component.id && (
+      item.trigger === trigger || customEvents.find((definition) => 'custom:' + definition.id === item.trigger)?.baseTrigger === trigger
+    ))
     if (event) runPreviewGraphEvent(event, activeProjectRecord?.variables ?? {}, {
       componentText: nextText,
       componentDefaults: Object.fromEntries(components.map((item) => [item.id, item.text])),
@@ -1110,7 +1114,9 @@ function App() {
   }
 
   const handlePreviewComponentClick = (component: ScreenComponent) => {
-    const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id && event.trigger === 'onClick')
+    const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id && (
+      event.trigger === 'onClick' || customEvents.find((definition) => 'custom:' + definition.id === event.trigger)?.baseTrigger === 'onClick'
+    ))
     if (screenEvent) {
       runPreviewGraphEvent(screenEvent)
       return
