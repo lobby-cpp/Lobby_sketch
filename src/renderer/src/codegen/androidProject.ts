@@ -8,6 +8,17 @@ export interface AndroidScreenComponent {
   background?: string
   align?: 'left' | 'center' | 'right'
   width?: string
+  height?: string
+  androidId?: string
+  padding?: { top: number; right: number; bottom: number; left: number }
+  margin?: { top: number; right: number; bottom: number; left: number }
+  weight?: number
+  visibility?: 'visible' | 'invisible' | 'gone'
+  enabled?: boolean
+  alpha?: number
+  elevation?: number
+  rotation?: number
+  cornerRadius?: number
   parentId?: string | null
   onClickAction?: 'none' | 'navigate' | 'message'
   targetScreenId?: string
@@ -91,17 +102,45 @@ const validColor = (value: string | undefined, fallback: string): string => {
   return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value) ? value : fallback
 }
 
-const xmlWidth = (value: string | undefined): string => {
-  if (value === 'fit') return 'wrap_content'
-  if (value && /^\d+(\.\d+)?dp$/.test(value)) return value
-  return 'match_parent'
+const xmlDimension = (value: string | undefined, fallback: 'match_parent' | 'wrap_content' = 'wrap_content'): string => {
+  if (!value || value === 'fit' || value === 'wrap_content') return 'wrap_content'
+  if (value === '100%' || value === 'match_parent') return 'match_parent'
+  if (/^\\d+(?:\\.\\d+)?$/.test(value)) return value + 'dp'
+  if (/^\\d+(?:\\.\\d+)?dp$/.test(value)) return value
+  return fallback
+}
+
+const insetXmlAttributes = (name: 'padding' | 'layout_margin', insets?: { top: number; right: number; bottom: number; left: number }): string => {
+  const sides = { top: insets?.top ?? 0, right: insets?.right ?? 0, bottom: insets?.bottom ?? 0, left: insets?.left ?? 0 }
+  const values = Object.values(sides)
+  if (values.every((value) => value === values[0])) return values[0] > 0 ? `\\n        android:${name}="${values[0]}dp"` : ''
+  return (['top', 'right', 'bottom', 'left'] as const)
+    .filter((side) => sides[side] > 0)
+    .map((side) => `\\n        android:${name}${side[0].toUpperCase()}${side.slice(1)}="${sides[side]}dp"`)
+    .join('')
+}
+
+const layoutExtraAttributes = (component: AndroidScreenComponent): string => {
+  const margins = insetXmlAttributes('layout_margin', component.margin)
+  const weight = (component.weight ?? 0) > 0 ? `\\n        android:layout_weight="${component.weight}"` : ''
+  return margins + weight
+}
+
+const viewExtraAttributes = (component: AndroidScreenComponent): string => {
+  const padding = insetXmlAttributes('padding', component.padding)
+  const visibility = component.visibility && component.visibility !== 'visible' ? `\\n        android:visibility="${component.visibility}"` : ''
+  const enabled = component.enabled === false ? '\\n        android:enabled="false"' : ''
+  const alpha = component.alpha !== undefined && component.alpha !== 1 ? `\\n        android:alpha="${Math.max(0, Math.min(1, component.alpha))}"` : ''
+  const elevation = (component.elevation ?? 0) > 0 ? `\\n        android:elevation="${component.elevation}dp"` : ''
+  const rotation = (component.rotation ?? 0) !== 0 ? `\\n        android:rotation="${component.rotation}"` : ''
+  return padding + visibility + enabled + alpha + elevation + rotation
 }
 
 const makeComponentIds = (components: AndroidScreenComponent[]): Map<string, string> => {
   const used = new Set<string>()
   const ids = new Map<string, string>()
   for (const component of components) {
-    const base = 'view_' + safeResourceName(component.id)
+    const base = safeResourceName(component.androidId || component.id)
     let candidate = base
     let suffix = 2
     while (used.has(candidate)) candidate = base + '_' + suffix++
@@ -126,7 +165,10 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     if (stack.has(component.id)) return ''
     const nextStack = new Set(stack).add(component.id)
     const id = ids.get(component.id) ?? 'view_' + safeResourceName(component.id)
-    const width = xmlWidth(component.width)
+    const width = xmlDimension(component.width, 'match_parent')
+    const height = xmlDimension(component.height)
+    const layoutExtra = layoutExtraAttributes(component)
+    const viewExtra = viewExtraAttributes(component)
     const text = xmlEscape(component.text ?? '')
     const textColor = validColor(component.textColor, '#29233C')
     const background = validColor(component.background, '#FFFFFF')
