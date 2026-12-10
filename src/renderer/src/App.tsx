@@ -1,25 +1,119 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
-  Command, Folder, FolderOpen, Grid2X2, LayoutDashboard, Layers3,
-  Plus, Search, Settings2, Smartphone, Sparkles, Terminal, WandSparkles,
-  Workflow, Zap
+  Command, Copy, Folder, FolderOpen, Grid2X2, Image as ImageIcon,
+  LayoutDashboard, Layers3, Plus, Search, Settings2, Smartphone,
+  Sparkles, Terminal, Trash2, WandSparkles, Workflow, Zap,
+  ArrowUp, ArrowDown
 } from 'lucide-react'
 
 type View = 'overview' | 'designer' | 'logic' | 'code'
+type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer'
+
+interface ScreenComponent {
+  id: string
+  kind: ComponentKind
+  text: string
+  hint: string
+  fontSize: number
+  textColor: string
+  background: string
+  align: 'left' | 'center' | 'right'
+  width: string
+}
+
+const componentGroups: { title: string; items: { kind: ComponentKind; label: string }[] }[] = [
+  { title: 'LAYOUT', items: [{ kind: 'container', label: 'Container' }, { kind: 'row', label: 'Row' }, { kind: 'column', label: 'Column' }, { kind: 'spacer', label: 'Spacer' }] },
+  { title: 'BASIC', items: [{ kind: 'text', label: 'Text' }, { kind: 'button', label: 'Button' }, { kind: 'input', label: 'Input' }, { kind: 'image', label: 'Image' }, { kind: 'switch', label: 'Switch' }] }
+]
+
+const initialScreenComponents: ScreenComponent[] = [
+  { id: 'welcome-title', kind: 'text', text: 'Hello, world!', hint: '', fontSize: 20, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
+  { id: 'welcome-subtitle', kind: 'text', text: 'Your app starts here.', hint: '', fontSize: 11, textColor: '#858091', background: 'transparent', align: 'left', width: '100%' },
+  { id: 'welcome-button', kind: 'button', text: 'Get started', hint: '', fontSize: 10, textColor: '#ffffff', background: '#795bd3', align: 'center', width: '100%' }
+]
+
+const makeComponent = (kind: ComponentKind): ScreenComponent => {
+  const defaults: Record<ComponentKind, Pick<ScreenComponent, 'text' | 'hint' | 'fontSize' | 'textColor' | 'background' | 'align' | 'width'>> = {
+    text: { text: 'New text', hint: '', fontSize: 14, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
+    button: { text: 'Button', hint: '', fontSize: 10, textColor: '#ffffff', background: '#795bd3', align: 'center', width: '100%' },
+    input: { text: '', hint: 'Enter text...', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
+    image: { text: 'Add image', hint: '', fontSize: 10, textColor: '#74698e', background: '#eee9fa', align: 'center', width: '100%' },
+    container: { text: 'Container', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
+    row: { text: 'Row', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
+    column: { text: 'Column', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
+    switch: { text: 'Enable notifications', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
+    spacer: { text: 'Spacer', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'center', width: '100%' }
+  }
+  return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind] }
+}
 
 const recentProjects = [
   { name: 'My First App', packageName: 'com.example.myfirstapp', updated: 'Today', color: 'violet' },
   { name: 'Habit Tracker', packageName: 'com.lobby.habittracker', updated: 'Yesterday', color: 'blue' },
   { name: 'Campus Connect', packageName: 'com.lobby.campusconnect', updated: '3 days ago', color: 'orange' }
 ]
-
 function App() {
   const [view, setView] = useState<View>('overview')
   const [activeProject, setActiveProject] = useState('My First App')
   const [showNewProject, setShowNewProject] = useState(false)
   const [projectName, setProjectName] = useState('Untitled App')
   const [createdProjects, setCreatedProjects] = useState<string[]>([])
+  const [components, setComponents] = useState<ScreenComponent[]>(() => {
+    try {
+      const saved = localStorage.getItem('lobbydroid-screen-components')
+      return saved ? JSON.parse(saved) as ScreenComponent[] : initialScreenComponents
+    } catch {
+      return initialScreenComponents
+    }
+  })
+  const [selectedComponentId, setSelectedComponentId] = useState<string | null>('welcome-title')
+  const [componentSearch, setComponentSearch] = useState('')
+  const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
+
+  useEffect(() => {
+    try { localStorage.setItem('lobbydroid-screen-components', JSON.stringify(components)) } catch { /* storage may be unavailable */ }
+  }, [components])
+
+  const addComponent = (kind: ComponentKind) => {
+    const next = makeComponent(kind)
+    setComponents((items) => [...items, next])
+    setSelectedComponentId(next.id)
+  }
+
+  const updateSelectedComponent = (patch: Partial<ScreenComponent>) => {
+    if (!selectedComponentId) return
+    setComponents((items) => items.map((item) => item.id === selectedComponentId ? { ...item, ...patch } : item))
+  }
+
+  const deleteSelectedComponent = () => {
+    if (!selectedComponentId) return
+    setComponents((items) => items.filter((item) => item.id !== selectedComponentId))
+    setSelectedComponentId(null)
+  }
+
+  const moveSelectedComponent = (direction: -1 | 1) => {
+    if (!selectedComponentId) return
+    setComponents((items) => {
+      const index = items.findIndex((item) => item.id === selectedComponentId)
+      const target = index + direction
+      if (index < 0 || target < 0 || target >= items.length) return items
+      const next = [...items]
+      ;[next[index], next[target]] = [next[target], next[index]]
+      return next
+    })
+  }
+
+  const handleCanvasDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const kind = event.dataTransfer.getData('application/lobby-component') as ComponentKind
+    if (componentGroups.some((group) => group.items.some((item) => item.kind === kind))) addComponent(kind)
+  }
+
+  const filteredGroups = useMemo(() => componentGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.label.toLowerCase().includes(componentSearch.toLowerCase()))
+  })).filter((group) => group.items.length > 0), [componentSearch])
 
   const openProject = (name: string) => {
     setActiveProject(name)
