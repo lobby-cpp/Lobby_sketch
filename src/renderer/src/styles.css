@@ -110,3 +110,32 @@
 .row-placeholder>.screen-element>.screen-button-component{width:100%;height:100%;min-height:30px}
 .row-placeholder>.screen-element>.screen-layout-placeholder{width:100%}
 .column-placeholder>.screen-element{width:100%!important;flex:none;align-self:stretch}
+
+
+/* Project and screen management */
+.import-project-label{position:relative;overflow:hidden;cursor:pointer}
+.import-project-label input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.screen-manager-bar{min-height:58px;display:flex;align-items:center;gap:13px;padding:8px 11px;margin:-8px 0 15px;border:1px solid #2d2e3a;border-radius:9px;background:#171820}
+.screen-manager-title{display:flex;flex-direction:column;gap:4px;min-width:90px}
+.screen-manager-title span{font-size:8px;letter-spacing:1px;color:#77798a;font-weight:700}
+.screen-manager-title strong{font-size:10px;color:#e3dff0;white-space:nowrap}
+.screen-tab-list{display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.screen-tab{height:31px;display:flex;align-items:center;gap:6px;flex-shrink:0;padding:0 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:#898a9c;font-size:9px}
+.screen-tab:hover{background:#23232e;color:#d8d2eb}
+.screen-tab.active{border-color:#51446f;background:#2a243a;color:#d0c1ff}
+.screen-manager-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.screen-manager-actions button{height:30px;min-width:30px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #373846;border-radius:6px;background:#20212b;color:#aaaabd;font-size:8px}
+.screen-manager-actions button:hover:not(:disabled){border-color:#7964bd;color:#e1d7ff}
+.screen-manager-actions button:disabled{opacity:.35;cursor:not-allowed}
+.screen-manager-actions .screen-add-button{padding:0 9px;color:#cbbcff;border-color:#50416f;background:#29233a}
+.editor-actions{flex-wrap:wrap;justify-content:flex-end}
+.project-delete-action{color:#e2a1a5;border-color:#59383e}
+.workspace-notice{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 11px;margin:0 0 12px;border:1px solid #5a4045;border-radius:7px;background:#261b21;color:#e6b7bc;font-size:9px}
+.workspace-notice button{border:0;background:transparent;color:inherit;display:grid;place-items:center}
+.modal-error{margin:10px 0 0!important;color:#e8a7ad!important;font-size:9px!important}
+.empty-projects{grid-column:1/-1;min-height:130px;border:1px dashed #393746;border-radius:9px;display:grid;place-items:center;color:#858697;font-size:11px}
+@media(max-width:1160px){
+  .screen-manager-bar{gap:8px;flex-wrap:wrap}
+  .screen-manager-title{min-width:65px}
+  .screen-tab-list{order:3;flex-basis:100%}
+}
