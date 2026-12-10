@@ -83,7 +83,7 @@ const makeComponent = (kind: ComponentKind): ScreenComponent => {
   }
   const id = kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7)
   const layout = ['container', 'row', 'column'].includes(kind)
-  return { id, androidId: kind + '_' + Date.now().toString(36), kind, ...defaults[kind], width: '100%', height: 'wrap_content', padding: makeInsets({}, layout ? 10 : 0), margin: makeInsets(), weight: 0, visibility: 'visible', enabled: true, alpha: 1, elevation: 0, cornerRadius: 0, rotation: 0, parentId: null, options: ['Option 1', 'Option 2', 'Option 3'], progress: 50 }
+  return { id, androidId: kind + '_' + Date.now().toString(36), kind, ...defaults[kind], width: '100%', height: kind === 'image' ? '120dp' : kind === 'spacer' ? '24dp' : 'wrap_content', padding: makeInsets({}, layout ? 10 : 0), margin: makeInsets(), weight: 0, visibility: 'visible', enabled: true, alpha: 1, elevation: 0, cornerRadius: 0, rotation: 0, parentId: null, options: ['Option 1', 'Option 2', 'Option 3'], progress: 50 }
 }
 
 interface ProjectScreen {
@@ -131,7 +131,7 @@ const previewDimension = (value: string | undefined, axis: 'width' | 'height') =
 
 const normalizeComponents = (items: unknown): ScreenComponent[] => {
   if (!Array.isArray(items)) return []
-  return items.map((item: any) => ({ ...item, androidId: typeof item.androidId === 'string' && item.androidId.trim() ? item.androidId : String(item.id ?? item.kind ?? 'view').replace(/[^a-zA-Z0-9_]/g, '_'), width: typeof item.width === 'string' ? item.width : '100%', height: typeof item.height === 'string' ? item.height : 'wrap_content', padding: makeInsets(item.padding, ['container', 'row', 'column'].includes(item.kind) ? 10 : 0), margin: makeInsets(item.margin), weight: Number.isFinite(item.weight) ? Math.max(0, Number(item.weight)) : 0, visibility: ['visible', 'invisible', 'gone'].includes(item.visibility) ? item.visibility : 'visible', enabled: item.enabled !== false, alpha: Number.isFinite(item.alpha) ? Math.max(0, Math.min(1, Number(item.alpha))) : 1, elevation: Number.isFinite(item.elevation) ? Math.max(0, Number(item.elevation)) : 0, cornerRadius: Number.isFinite(item.cornerRadius) ? Math.max(0, Number(item.cornerRadius)) : 0, rotation: Number.isFinite(item.rotation) ? Number(item.rotation) : 0, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '', options: Array.isArray(item.options) ? item.options : ['Option 1', 'Option 2', 'Option 3'], progress: Number.isFinite(item.progress) ? Math.max(0, Math.min(100, item.progress)) : 50 })) as ScreenComponent[]
+  return items.map((item: any) => ({ ...item, androidId: typeof item.androidId === 'string' && item.androidId.trim() ? item.androidId : String(item.id ?? item.kind ?? 'view').replace(/[^a-zA-Z0-9_]/g, '_'), width: typeof item.width === 'string' ? item.width : '100%', height: typeof item.height === 'string' ? item.height : item.kind === 'image' ? '120dp' : item.kind === 'spacer' ? '24dp' : 'wrap_content', padding: makeInsets(item.padding, ['container', 'row', 'column'].includes(item.kind) ? 10 : 0), margin: makeInsets(item.margin), weight: Number.isFinite(item.weight) ? Math.max(0, Number(item.weight)) : 0, visibility: ['visible', 'invisible', 'gone'].includes(item.visibility) ? item.visibility : 'visible', enabled: item.enabled !== false, alpha: Number.isFinite(item.alpha) ? Math.max(0, Math.min(1, Number(item.alpha))) : 1, elevation: Number.isFinite(item.elevation) ? Math.max(0, Number(item.elevation)) : 0, cornerRadius: Number.isFinite(item.cornerRadius) ? Math.max(0, Number(item.cornerRadius)) : 0, rotation: Number.isFinite(item.rotation) ? Number(item.rotation) : 0, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '', options: Array.isArray(item.options) ? item.options : ['Option 1', 'Option 2', 'Option 3'], progress: Number.isFinite(item.progress) ? Math.max(0, Math.min(100, item.progress)) : 50 })) as ScreenComponent[]
 }
 
 const makeProject = (name: string, components: ScreenComponent[] = []): LobbyProject => {
@@ -330,6 +330,13 @@ function App() {
   const updateSelectedComponent = (patch: Partial<ScreenComponent>) => {
     if (!selectedComponentId) return
     setComponents((items) => items.map((item) => item.id === selectedComponentId ? { ...item, ...patch } : item))
+  }
+
+  const updateSelectedInset = (property: 'padding' | 'margin', side: keyof ComponentInsets, value: number) => {
+    if (!selectedComponent) return
+    const next = makeInsets(selectedComponent[property])
+    next[side] = Math.max(0, Math.min(512, Number.isFinite(value) ? value : 0))
+    updateSelectedComponent(property === 'padding' ? { padding: next } : { margin: next })
   }
 
   const deleteSelectedComponent = () => {
