@@ -334,3 +334,26 @@
 @media(max-width:1450px){.graph-layout{grid-template-columns:205px minmax(380px,1fr) 220px;gap:8px}.graph-sidebar,.graph-inspector{padding:9px}}
 @media(max-width:1180px){.graph-layout{grid-template-columns:190px minmax(350px,1fr)}.graph-inspector{grid-column:1/-1;min-height:240px}.graph-heading{align-items:flex-start}.graph-inspector-empty{min-height:120px}}
 @media(max-width:900px){.graph-heading{flex-direction:column}.graph-summary{width:100%;justify-content:center}.graph-layout{grid-template-columns:1fr}.graph-sidebar{display:grid;grid-template-columns:1fr 1fr;gap:10px}.graph-palette,.graph-variables{margin-top:0;padding-top:0;border-top:0}.graph-canvas-panel{min-height:620px}.graph-inspector{grid-column:auto}}
+
+
+/* Direct graph wiring and canvas navigation */
+.graph-node{overflow:visible}
+.graph-node-header{border-radius:8px 8px 0 0}
+.graph-node-ports{height:25px;overflow:visible}
+.graph-node-ports.branches{height:42px;flex-direction:column;align-items:flex-end;justify-content:space-around;padding:3px 10px}
+.graph-output-port{position:relative;z-index:3;min-width:62px;height:18px;padding:0 5px;border:1px solid #67558a;border-radius:5px;background:#302742;color:#d4c6ff;font-size:7px;font-weight:700;letter-spacing:.5px;cursor:crosshair}
+.graph-output-port:hover{border-color:#b49bff;background:#45365f;color:#fff}
+.graph-output-port.true{border-color:#41694d;background:#203329;color:#a9e0b8}
+.graph-output-port.true:hover{background:#2c4936}
+.graph-output-port.false{border-color:#775a32;background:#332819;color:#f0cc91}
+.graph-output-port.false:hover{background:#4a3520}
+.graph-input-port{position:absolute;z-index:4;left:-7px;top:41px;width:14px;height:14px;padding:0;border:2px solid #a994ed;border-radius:50%;background:#211b31;box-shadow:0 0 0 3px #a994ed22;cursor:crosshair}
+.graph-input-port:hover{background:#a994ed;box-shadow:0 0 0 5px #a994ed33}
+.graph-wire.pending{stroke:#d7c3ff;stroke-width:2.6;stroke-dasharray:7 5;opacity:1}
+.graph-wire.pending.true{stroke:#8bd6a3}
+.graph-wire.pending.false{stroke:#eac17e}
+.graph-zoom-button{min-width:26px;justify-content:center!important;padding:0 6px!important;font-size:12px!important}
+.graph-zoom-button span{font-size:15px;line-height:1}
+.graph-canvas-toolbar .graph-zoom-value{min-width:34px;text-align:center;color:#b6a9d5;font-size:8px;font-variant-numeric:tabular-nums}
+.graph-canvas-toolbar .graph-zoom-button:hover{border-color:#7964bd;background:#30283d;color:#eadfff}
+@media(max-width:780px){.graph-connection-help{display:none}.graph-canvas-toolbar{padding:0 7px}.graph-canvas-toolbar>div{gap:5px}}
