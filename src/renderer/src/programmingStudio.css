@@ -175,3 +175,7 @@
 .generated-program-status span{font-size:8px;color:#9492a4}
 .generated-program-status button{display:inline-flex;align-items:center;gap:3px;margin-left:auto;border:0;background:transparent;color:#c6b3fa;font-size:8px;cursor:pointer}
 @media(max-width:900px){.ps-heading-actions-row{flex-wrap:wrap}}
+
+.ps-catalog-prompt{display:grid;gap:5px;padding:8px;border:1px solid #6b5938;border-radius:6px;background:#2b261d}
+.ps-catalog-prompt b{font-size:8px;color:#f0d59b}
+.ps-catalog-prompt span{font-size:7px;line-height:1.5;color:#b8aa8d}
