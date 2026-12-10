@@ -1,4 +1,4 @@
-import { compileBlockWorkspace, compileEventTemplate, resolveComponentRequirements, type BlockValueType, type ProgrammingProjectModel } from '../logic/programmingModel'
+import { applyCodeTemplate, compileBlockWorkspace, compileEventTemplate, resolveComponentRequirements, type BlockValueType, type ProgrammingProjectModel } from '../logic/programmingModel'
 export interface AndroidScreenComponent {
   id: string
   kind: string
@@ -313,7 +313,56 @@ const activitySource = (
     return /^[A-Za-z_$]/.test(result) ? result : fallback + result
   }
   const programEventInstances = programState?.eventInstances ?? []
+  type ProgramEvent = typeof programEventInstances[number]
+  type ProgramEventDefinition = ProgrammingProjectModel['eventDefinitions'][number]
+  type ProgramListener = ProgrammingProjectModel['listenerTemplates'][number]
+  const consumedListenerEvents = new Set<string>()
+  const listenerGroups = new Map<string, {
+    listener: ProgramListener
+    owner: string
+    binding: boolean
+    entries: Array<{ instance: ProgramEvent; definition: ProgramEventDefinition }>
+  }>()
   for (const instance of programEventInstances) {
+    const definition = programming?.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)
+    if (!definition) continue
+    const group = programming?.eventGroups.find((item) => item.id === definition.groupId)
+    const listener = group?.listenerTemplateId
+      ? programming?.listenerTemplates.find((item) => item.id === group.listenerTemplateId && item.enabled)
+      : undefined
+    if (!group || !listener) continue
+    let owner = 'this'
+    if (group.ownerKind === 'widget') {
+      const viewId = componentIds.get(instance.ownerId)
+      if (!viewId) continue
+      owner = 'findViewById(R.id.' + viewId + ')'
+    } else if (group.ownerKind === 'component' || group.ownerKind === 'custom') {
+      const componentInstance = programState?.componentInstances.find((item) => item.id === instance.ownerId)
+      if (!componentInstance) continue
+      owner = componentInstance.instanceName
+    }
+    const key = group.id + '::' + instance.ownerId
+    const binding = /###\\s*\\.\\s*setOn[A-Za-z]*|\\.\\s*setOn[A-Za-z]*Listener/.test(listener.codeTemplate)
+    const existing = listenerGroups.get(key) ?? { listener, owner, binding, entries: [] }
+    existing.entries.push({ instance, definition })
+    listenerGroups.set(key, existing)
+    consumedListenerEvents.add(instance.id)
+  }
+  for (const grouped of listenerGroups.values()) {
+    const callbackBlocks: string[] = []
+    for (const entry of grouped.entries) {
+      const compiled = compileBlockWorkspace(entry.instance.rootBlockId, programState?.blocks ?? {}, programming?.blockDefinitions ?? [])
+      compiled.imports.forEach((item) => programImports.add(item))
+      entry.definition.imports.forEach((item) => programImports.add(item))
+      callbackBlocks.push(compileEventTemplate(entry.definition, compiled.code, grouped.owner))
+    }
+    grouped.listener.imports.forEach((item) => programImports.add(item))
+    const wrapped = applyCodeTemplate(grouped.listener.codeTemplate, {}, [callbackBlocks.join('\\n')]).replaceAll('###', grouped.owner)
+    if (grouped.binding) componentBindings.push(...wrapped.split('\\n').map((line) => '        ' + line))
+    else programMethods.push(wrapped.split('\\n').map((line) => '    ' + line).join('\\n'))
+  }
+  for (const instance of programEventInstances) {
+    if (consumedListenerEvents.has(instance.id)) continue
     const definition = programming?.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)
     if (!definition) continue
     const group = programming?.eventGroups.find((item) => item.id === definition.groupId)
