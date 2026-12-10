@@ -103,3 +103,10 @@
 .screen-layout-placeholder.container-placeholder>.nested-children>.screen-element.is-selected,
 .row-placeholder>.nested-children>.screen-element.is-selected,
 .column-placeholder>.nested-children>.screen-element.is-selected{outline-offset:0}
+
+/* Direct-child layout flow for row and column containers */
+.row-placeholder>.screen-element{flex:1;min-width:0;width:auto!important;align-self:stretch}
+.row-placeholder>.screen-element>.screen-text{overflow-wrap:anywhere}
+.row-placeholder>.screen-element>.screen-button-component{width:100%;height:100%;min-height:30px}
+.row-placeholder>.screen-element>.screen-layout-placeholder{width:100%}
+.column-placeholder>.screen-element{width:100%!important;flex:none;align-self:stretch}
