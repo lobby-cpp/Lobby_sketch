@@ -713,8 +713,16 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             }
             if (input.kind === 'value') {
               const value = instance.fields[input.id] ?? input.defaultValue ?? ''
+              const viewType = input.typeName?.toLowerCase() ?? 'view'
+              const viewKindMap: Record<string, string[]> = {
+                textview: ['text'], button: ['button'], edittext: ['input'], imageview: ['image'],
+                switch: ['switch'], checkbox: ['checkbox'], spinner: ['spinner'], seekbar: ['seekbar'],
+                progressbar: ['progress'], layout: ['container', 'row', 'column'], cardview: ['container'],
+                recyclerview: ['container'], listview: ['container'], gridview: ['container']
+              }
+              const allowedViewKinds = viewKindMap[viewType]
               const fieldOptions = input.dataType === 'view'
-                ? screenComponents.map((item) => ({ id: item.androidId || item.id, name: item.androidId || item.text || item.kind }))
+                ? screenComponents.filter((item) => !allowedViewKinds || allowedViewKinds.includes(item.kind)).map((item) => ({ id: item.androidId || item.id, name: item.androidId || item.text || item.kind }))
                 : input.typeName?.toLowerCase() === 'activity'
                   ? [{ id: 'this', name: activityName }]
                   : activity.componentInstances.filter((item) => {
