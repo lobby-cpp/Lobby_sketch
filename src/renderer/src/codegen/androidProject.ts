@@ -392,7 +392,17 @@ const activitySource = (
         const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
         programMethods.push('    private void ' + methodName + '() {\n' + (body ? body.split('\n').map((line) => '        ' + line).join('\n') : '') + '\n    }')
         if (lifecycleTrigger) {
-          lifecycleCalls.set(definition.name, [...(lifecycleCalls.get(definition.name) ?? []), methodName])
+          const lifecycleNames: Record<string, string> = {
+            onstart: 'onStart',
+            onrestart: 'onRestart',
+            onresume: 'onResume',
+            onpause: 'onPause',
+            onstop: 'onStop',
+            ondestroy: 'onDestroy',
+            onbackpressed: 'onBackPressed'
+          }
+          const lifecycleName = lifecycleNames[trigger] ?? definition.name
+          lifecycleCalls.set(lifecycleName, [...(lifecycleCalls.get(lifecycleName) ?? []), methodName])
         }
       }
     } else if (group?.ownerKind === 'widget') {
