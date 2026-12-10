@@ -240,6 +240,9 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
       input('condition', 'Condition', 'value', 'boolean', 'true'),
       input('body', 'Do', 'statement', 'void', undefined, false)
     ], 'while ({{condition}}) {\n{{body}}\n}'),
+    block('control-return', 'control.return', 'control', 'return', 'statement', '#D99028', 'return %value', [
+      input('value', 'Value', 'value', 'any', 'null', false)
+    ], 'return {{value}};'),
     block('text-literal', 'text.literal', 'text', 'text', 'value', '#4C9BE8', '%value', [
       input('value', 'Text', 'field', 'string', 'Hello')
     ], '{{value}}', 'string'),
