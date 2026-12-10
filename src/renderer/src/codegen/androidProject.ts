@@ -356,9 +356,11 @@ if ($versionText -match 'version "?([0-9]+)') {
 New-Item -ItemType Directory -Force -Path $SdkRoot | Out-Null
 $cmdlineTools = Join-Path $SdkRoot "cmdline-tools"
 $latestTools = Join-Path $cmdlineTools "latest"
-New-Item -ItemType Directory -Force -Path $cmdlineTools | Out-Null
+$sdkManager = Join-Path $latestTools "bin\\sdkmanager.bat"
+$androidCli = Get-Command android -ErrorAction SilentlyContinue
 
-if (-not (Test-Path (Join-Path $latestTools "bin\\sdkmanager.bat"))) {
+if (-not $androidCli -and -not (Test-Path $sdkManager)) {
+    New-Item -ItemType Directory -Force -Path $cmdlineTools | Out-Null
     $downloadUrl = "https://dl.google.com/android/repository/commandlinetools-win-15859902_latest.zip"
     $archive = Join-Path $env:TEMP "lobbydroid-android-commandlinetools.zip"
     $extract = Join-Path $env:TEMP ("lobbydroid-android-tools-" + [guid]::NewGuid().ToString("N"))
@@ -376,16 +378,21 @@ if (-not (Test-Path (Join-Path $latestTools "bin\\sdkmanager.bat"))) {
     Remove-Item -LiteralPath $extract -Recurse -Force
 }
 
-$sdkManager = Join-Path $latestTools "bin\\sdkmanager.bat"
-if (-not (Test-Path $sdkManager)) { throw "sdkmanager.bat was not found under $latestTools." }
+if ($androidCli) {
+    Write-Host "Installing SDK packages with the Android CLI..."
+    & $androidCli.Source "--sdk=$SdkRoot" "sdk" "install" "platforms/android-36" "build-tools/35.0.0" "platform-tools"
+    if ($LASTEXITCODE -ne 0) { throw "Android CLI package installation failed." }
+} else {
+    if (-not (Test-Path $sdkManager)) { throw "Neither Android CLI nor sdkmanager was found. Install Android CLI or the Android command-line tools." }
+    Write-Host "Android CLI was not found; using sdkmanager compatibility mode."
+    Write-Host "Accept the Android SDK package licences when prompted."
+    & $sdkManager "--sdk_root=$SdkRoot" --licenses
+    if ($LASTEXITCODE -ne 0) { throw "Android SDK licence setup failed." }
 
-Write-Host "Accept the Android SDK package licences when prompted."
-& $sdkManager "--sdk_root=$SdkRoot" --licenses
-if ($LASTEXITCODE -ne 0) { throw "Android SDK licence setup failed." }
-
-Write-Host "Installing platform-tools, Android API 36, and Build Tools 35.0.0..."
-& $sdkManager "--sdk_root=$SdkRoot" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
-if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
+    Write-Host "Installing platform-tools, Android API 36, and Build Tools 35.0.0..."
+    & $sdkManager "--sdk_root=$SdkRoot" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+    if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
+}
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $sdkForProperties = [System.IO.Path]::GetFullPath($SdkRoot).Replace([char]92, [char]47)
