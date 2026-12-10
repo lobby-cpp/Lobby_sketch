@@ -253,11 +253,11 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
       input('message', 'Message', 'value', 'string', 'Hello from LobbyDroid')
     ], 'android.widget.Toast.makeText(this, {{message}}, android.widget.Toast.LENGTH_SHORT).show();', undefined, ['android.widget.Toast']),
     block('variables-set', 'variables.set', 'variables', 'set variable', 'statement', '#E58A42', 'set %name to %value', [
-      input('name', 'Variable name', 'field', 'string', 'myVariable'),
+      input('name', 'Variable name', 'field', 'any', 'myVariable'),
       input('value', 'Value', 'value', 'any', '""')
     ], '{{variableType}} {{name}} = {{value}};'),
     block('variables-get', 'variables.get', 'variables', 'get variable', 'value', '#E58A42', 'get %name', [
-      input('name', 'Variable name', 'field', 'string', 'myVariable')
+      input('name', 'Variable name', 'field', 'any', 'myVariable')
     ], '{{name}}', 'any'),
     block('view-set-text', 'view.setText', 'view', 'set text', 'statement', '#12A88C', 'set text of %view to %text', [
       input('view', 'View', 'field', 'view', 'textView1'),
@@ -265,7 +265,7 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
     ], '{{view}}.setText({{text}});'),
     block('component-call', 'component.call', 'component', 'component action', 'statement', '#8C63CB', 'call %component action %method', [
       input('component', 'Component', 'field', 'component', 'component1'),
-      input('method', 'Method call', 'field', 'string', 'performAction()')
+      input('method', 'Method call', 'field', 'any', 'performAction()')
     ], '{{component}}.{{method}};')
   ]
 
@@ -431,7 +431,7 @@ export const validateBlockWorkspace = (
     }
     for (const inputDefinition of definition.inputs) {
       const childId = instance.inputs[inputDefinition.id]
-      if (inputDefinition.kind !== 'field' && inputDefinition.required && !childId) issues.push({ code: 'missing-input', message: 'Connect a value or statement to "' + inputDefinition.label + '".', blockId, inputId: inputDefinition.id })
+      if (inputDefinition.kind !== 'field' && inputDefinition.required && !childId && !inputDefinition.defaultValue) issues.push({ code: 'missing-input', message: 'Connect a value or statement to "' + inputDefinition.label + '".', blockId, inputId: inputDefinition.id })
       if (childId) visit(childId, blockId, inputDefinition.dataType, inputDefinition.kind)
     }
     if (instance.nextId) {
