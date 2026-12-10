@@ -1331,8 +1331,8 @@ zipStorePath=wrapper/dists
   if (allWidgetKinds.has('recyclerView')) componentDependencySet.add('androidx.recyclerview:recyclerview:1.4.0')
   if (allWidgetKinds.has('swipeRefresh')) componentDependencySet.add('androidx.swiperefreshlayout:swiperefreshlayout:1.2.0')
   if (['materialButton', 'materialCard', 'tabLayout'].some((kind) => allWidgetKinds.has(kind))) componentDependencySet.add('com.google.android.material:material:1.14.0')
-  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'webView' && /^https?:\\/\\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
-  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'videoView' && /^https?:\\/\\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
+  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'webView' && /^https?:\/\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
+  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'videoView' && /^https?:\/\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
   const generatedDependencies = new Set<string>([
     'androidx.appcompat:appcompat:1.8.0',
     ...componentDependencySet
@@ -1383,9 +1383,9 @@ ${componentDependencyLines}
 
   const usesPermissions = [...requiredPermissionSet].sort()
     .map((permission) => '    <uses-permission android:name="' + xmlEscape(permission) + '" />')
-    .join('\\n')
+    .join('\n')
   const needsCleartextTraffic = screens.some((screen) => (screen.components ?? []).some((component) => /^http:\\/\\//i.test(component.text.trim())))
-  const appExtraAttributes = needsCleartextTraffic ? '\\n        android:usesCleartextTraffic="true"' : ''
+  const appExtraAttributes = needsCleartextTraffic ? '\n        android:usesCleartextTraffic="true"' : ''
 
   add('app/src/main/AndroidManifest.xml', `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
