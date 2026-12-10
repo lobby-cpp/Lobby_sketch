@@ -495,6 +495,68 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     setNotice(definition.name + ' connected to the next compatible value input.')
   }
 
+  const removeBlockStoreEntry = (blockId: string, source: Record<string, BlockInstance>) => {
+    const target = source[blockId]
+    if (!target) return { blocks: source, replacementId: null as string | null }
+    const targetDefinition = model.blockDefinitions.find((item) => item.id === target.definitionId)
+    const replacementId = targetDefinition?.kind === 'statement' && target.nextId !== blockId ? target.nextId : null
+    const removedIds = new Set<string>()
+    const collectBranch = (id: string | null) => {
+      if (!id || id === blockId || removedIds.has(id)) return
+      removedIds.add(id)
+      const instance = source[id]
+      if (!instance) return
+      Object.values(instance.inputs).forEach(collectBranch)
+      collectBranch(instance.nextId)
+    }
+    Object.values(target.inputs).forEach(collectBranch)
+    removedIds.add(blockId)
+
+    const blocks = { ...source }
+    for (const [id, instance] of Object.entries(source)) {
+      if (removedIds.has(id)) {
+        delete blocks[id]
+        continue
+      }
+      const nextId = instance.nextId === blockId ? replacementId : instance.nextId
+      const ownerDefinition = model.blockDefinitions.find((item) => item.id === instance.definitionId)
+      const inputs = { ...instance.inputs }
+      let changed = nextId !== instance.nextId
+      for (const [inputId, childId] of Object.entries(instance.inputs)) {
+        let replacementChild = childId
+        if (childId === blockId) {
+          const socketKind = ownerDefinition?.inputs.find((item) => item.id === inputId)?.kind
+          replacementChild = socketKind === 'statement' ? replacementId : null
+        } else if (childId && removedIds.has(childId)) {
+          replacementChild = null
+        }
+        if (replacementChild !== childId) {
+          inputs[inputId] = replacementChild
+          changed = true
+        }
+      }
+      if (changed) blocks[id] = { ...instance, nextId, inputs }
+    }
+    return { blocks, replacementId }
+  }
+
+  const removeProcedureBlock = (procedureId: string, blockId: string) => {
+    commit({
+      ...model,
+      collections: model.collections.map((procedure) => {
+        if (procedure.id !== procedureId) return procedure
+        const result = removeBlockStoreEntry(blockId, procedure.blocks)
+        return {
+          ...procedure,
+          rootBlockId: procedure.rootBlockId === blockId ? result.replacementId : procedure.rootBlockId,
+          blocks: result.blocks,
+          updatedAt: new Date().toISOString()
+        }
+      })
+    })
+    setNotice('Block removed from the custom procedure.')
+  }
+
   const addProcedureStatement = (procedureId: string, definitionId: string) => {
     const definition = model.blockDefinitions.find((item) => item.id === definitionId)
     const procedure = model.collections.find((item) => item.id === procedureId)
@@ -531,7 +593,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     if (!instance || !definition) return <div className="ps-error">Missing block in procedure body.</div>
     return <Fragment key={rootId}>
       <article className="ps-instance" style={{ borderLeftColor: definition.color }}>
-        <header><strong>{definition.name}</strong><code>{definition.opcode}</code></header>
+        <header><strong>{definition.name}</strong><code>{definition.opcode}</code><button type="button" className="ps-instance-remove" title="Remove block" aria-label={"Remove " + definition.name} onClick={() => removeProcedureBlock(procedure.id, rootId)}><Trash2 size={12} /></button></header>
         {definition.inputs.filter((item) => item.kind === 'field').map((item) => <label className="ps-instance-input" key={item.id}>
           <span>{item.label}</span><input value={instance.fields[item.id] ?? item.defaultValue ?? ''} onChange={(event) => updateProcedureBlock(procedure.id, rootId, { fields: { ...instance.fields, [item.id]: event.target.value } })} />
         </label>)}
@@ -576,6 +638,21 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       </article>
       {instance.nextId && renderProcedureStack(procedure, instance.nextId, nextVisited)}
     </Fragment>
+  }
+
+  const removeWorkspaceBlock = (blockId: string) => {
+    updateActivity((current) => {
+      const result = removeBlockStoreEntry(blockId, current.blocks)
+      if (result.blocks === current.blocks) return current
+      return {
+        ...current,
+        blocks: result.blocks,
+        eventInstances: current.eventInstances.map((instance) => instance.rootBlockId === blockId
+          ? { ...instance, rootBlockId: result.replacementId }
+          : instance)
+      }
+    })
+    setNotice('Block removed from the event workspace.')
   }
 
   const updateBlockInstance = (blockId: string, patch: Partial<BlockInstance>) => {
@@ -681,7 +758,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     return (
       <Fragment key={rootId}>
         <article className="ps-instance" style={{ marginLeft: depth * 13, borderLeftColor: definition.color }}>
-          <header><strong>{definition.name}</strong><code>{definition.opcode}</code></header>
+          <header><strong>{definition.name}</strong><code>{definition.opcode}</code><button type="button" className="ps-instance-remove" title="Remove block" aria-label={"Remove " + definition.name} onClick={() => removeWorkspaceBlock(rootId)}><Trash2 size={12} /></button></header>
           {definition.inputs.map((input) => {
             const childId = instance.inputs[input.id] ?? null
             const child = childId ? activity.blocks[childId] : null
@@ -770,7 +847,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   return (
     <section className="program-studio page-enter">
       <div className="ps-heading">
-        <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Programming Studio</h2><p>Manage palettes, typed blocks, Android components, event groups and reusable project collections.</p></div>
+        <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Sketchware Logic Builder</h2><p>This is the primary logic editor: attach an event, add palette blocks, and compile them into this Activity's Java callbacks. Legacy Graph is kept only for older projects.</p></div>
         <div className="ps-heading-actions">
           <div className="ps-heading-meta"><span>{model.palettes.length} palettes</span><span>{model.blockDefinitions.length} blocks</span><span>{model.componentDefinitions.length} components</span></div>
           <div className="ps-heading-actions-row"><button className="ps-primary" onClick={onOpenGeneratedCode}><FileCode2 size={14}/> View generated Java</button><label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label></div>
