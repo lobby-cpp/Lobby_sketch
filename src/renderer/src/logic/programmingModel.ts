@@ -118,6 +118,7 @@ export interface EventDefinition {
   spec: string
   codeTemplate: string
   imports: string[]
+  dependencies?: string[]
   builtIn?: boolean
 }
 
