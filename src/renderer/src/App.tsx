@@ -362,29 +362,39 @@ function App() {
     })))
   }
 
-  const addLogicEvent = () => {
-    const button = logicButtons.find((item) => item.id === logicComponentId) ?? logicButtons[0]
-    if (!button) return
-    const existing = activeScreen?.events?.find((event) => event.componentId === button.id)
-    setLogicComponentId(button.id)
+  const addLogicEvent = (trigger: LogicEventTrigger, componentId = '') => {
+    if (isLifecycleTrigger(trigger)) componentId = ''
+    if (!isLifecycleTrigger(trigger) && !componentId) {
+      setImportError('Choose a component for this event.')
+      return
+    }
+    const existing = activeScreen?.events?.find((event) => event.trigger === trigger && event.componentId === componentId)
     if (existing) {
+      setLogicEventId(existing.id)
       const triggerId = existing.nodes.find((node) => node.type === 'event')?.id ?? ''
       setSelectedLogicNodeId(triggerId)
       setSelectedLogicNodeIds(triggerId ? [triggerId] : [])
       setConnectionPort('next')
       return
     }
-    const nextEvent = createGraphEvent(button.id)
+    const nextEvent = createGraphEvent(componentId, trigger)
     updateScreenEvents((events) => [...events, nextEvent])
+    setLogicEventId(nextEvent.id)
     setSelectedLogicNodeId(nextEvent.nodes[0].id)
     setSelectedLogicNodeIds([nextEvent.nodes[0].id])
     setConnectionPort('next')
+    setImportError('')
   }
 
   const addLogicNode = (type: Exclude<LogicNodeType, 'event'>) => {
     if (!selectedLogicEvent) return
     const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)?.id ?? ''
     const node = createGraphNode(type, 360 + (selectedLogicEvent.nodes.length % 3) * 270, 90 + Math.floor(selectedLogicEvent.nodes.length / 3) * 190, firstDestination)
+    if (['set-text', 'get-text', 'set-visibility', 'set-enabled'].includes(type)) {
+      node.targetComponentId = components.find((item) => ['text', 'button', 'input', 'checkbox', 'switch', 'radio'].includes(item.kind))?.id ?? components[0]?.id ?? ''
+    }
+    if (type === 'set-visibility') node.value = 'visible'
+    if (type === 'set-enabled') node.value = 'true'
     updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, nodes: [...event.nodes, node] } : event))
     setSelectedLogicNodeId(node.id)
     setSelectedLogicNodeIds([node.id])
@@ -678,10 +688,17 @@ function App() {
       setPreviewNotice(destination ? 'You are already on this screen.' : 'Choose a valid destination screen in the button properties.')
       return
     }
+    if (activeScreen) {
+      runScreenTrigger(activeScreen, 'onPause')
+      runScreenTrigger(activeScreen, 'onStop')
+    }
     setPreviewHistory((history) => [...history, activeScreenId])
     setActiveScreenId(destination.id)
     setComponents(destination.components)
     setSelectedComponentId(destination.components[0]?.id ?? null)
+    setPreviewComponentText({})
+    setPreviewComponentVisibility({})
+    setPreviewComponentEnabled({})
     setPreviewNotice('Opened ' + destination.name)
   }
 
@@ -693,30 +710,66 @@ function App() {
       setPreviewNotice('There is no previous screen in this preview.')
       return
     }
+    if (activeScreen) {
+      runScreenTrigger(activeScreen, 'onPause')
+      runScreenTrigger(activeScreen, 'onStop')
+    }
     setPreviewHistory((history) => history.slice(0, -1))
     setActiveScreenId(previousScreen.id)
     setComponents(previousScreen.components)
     setSelectedComponentId(previousScreen.components[0]?.id ?? null)
+    setPreviewComponentText({})
+    setPreviewComponentVisibility({})
+    setPreviewComponentEnabled({})
     setPreviewNotice('Returned to ' + previousScreen.name)
   }
 
+  const runPreviewGraphEvent = (screenEvent: ScreenEvent) => {
+    const result = executeGraph(screenEvent, activeProjectRecord?.variables ?? {}, {
+      componentText: previewComponentText,
+      componentVisibility: previewComponentVisibility,
+      componentEnabled: previewComponentEnabled
+    })
+    setPreviewComponentText(result.componentText ?? {})
+    setPreviewComponentVisibility(result.componentVisibility ?? {})
+    setPreviewComponentEnabled(result.componentEnabled ?? {})
+    if (result.variablesChanged && activeProjectRecord) {
+      setProjects((items) => items.map((project) => project.id === activeProjectRecord.id
+        ? { ...project, variables: result.variables, updatedAt: new Date().toISOString() }
+        : project))
+    }
+    if (result.navigateTo) navigatePreviewToScreen(result.navigateTo)
+    else if (result.notice) setPreviewNotice(result.notice)
+  }
+
+  const runScreenTrigger = (screen: ProjectScreen, trigger: LogicEventTrigger) => {
+    screen.events.filter((event) => !event.componentId && event.trigger === trigger).forEach(runPreviewGraphEvent)
+  }
+
+  useEffect(() => {
+    if (view !== 'designer' || !activeScreen || !activeProjectRecord) return
+    const visitKey = activeProjectId + ':' + activeScreenId
+    const firstVisit = !startedPreviewScreens.current.has(visitKey)
+    startedPreviewScreens.current.add(visitKey)
+    if (firstVisit) runScreenTrigger(activeScreen, 'onCreate')
+    else runScreenTrigger(activeScreen, 'onRestart')
+    runScreenTrigger(activeScreen, 'onStart')
+    runScreenTrigger(activeScreen, 'onResume')
+  }, [view, activeProjectId, activeScreenId])
+
+  const handlePreviewComponentEvent = (component: ScreenComponent, trigger: LogicEventTrigger, value?: string) => {
+    if (value !== undefined) setPreviewComponentText((items) => ({ ...items, [component.id]: value }))
+    const event = activeScreen?.events?.find((item) => item.componentId === component.id && item.trigger === trigger)
+    if (event) runPreviewGraphEvent(event)
+  }
+
   const handlePreviewComponentClick = (component: ScreenComponent) => {
-    if (component.kind !== 'button') return
-    const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id)
+    const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id && event.trigger === 'onClick')
     if (screenEvent) {
-      const result = executeGraph(screenEvent, activeProjectRecord?.variables ?? {})
-      if (result.variablesChanged && activeProjectRecord) {
-        setProjects((items) => items.map((project) => project.id === activeProjectRecord.id
-          ? { ...project, variables: result.variables, updatedAt: new Date().toISOString() }
-          : project))
-      }
-      if (result.navigateTo) {
-        navigatePreviewToScreen(result.navigateTo)
-      } else if (result.notice) {
-        setPreviewNotice(result.notice)
-      }
+      runPreviewGraphEvent(screenEvent)
       return
     }
+    if (component.kind !== 'button') return
     if (component.onClickAction === 'navigate') {
       if (!component.targetScreenId) {
         setPreviewNotice('Choose a destination screen in the button properties.')
