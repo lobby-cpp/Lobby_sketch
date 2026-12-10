@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { createGraphEvent, createGraphNode, executeGraph, normalizeEvents, type LogicEdgePort, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
   Command, Copy, Folder, FolderOpen, Grid2X2, Image as ImageIcon,
@@ -52,29 +53,6 @@ const makeComponent = (kind: ComponentKind): ScreenComponent => {
   return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind], parentId: null }
 }
 
-type LogicBlockType = 'message' | 'navigate' | 'set-variable' | 'if'
-type LogicConditionOperator = 'equals' | 'not-equals' | 'contains' | 'is-empty' | 'not-empty'
-
-interface LogicBlock {
-  id: string
-  type: LogicBlockType
-  message: string
-  targetScreenId: string
-  variableName: string
-  value: string
-  conditionVariable: string
-  conditionOperator: LogicConditionOperator
-  conditionValue: string
-  thenBlocks: LogicBlock[]
-  elseBlocks: LogicBlock[]
-}
-
-interface ScreenEvent {
-  id: string
-  componentId: string
-  blocks: LogicBlock[]
-}
-
 interface ProjectScreen {
   id: string
   name: string
@@ -98,48 +76,6 @@ interface WorkspaceSnapshot {
 }
 
 const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
-
-const makeLogicBlock = (type: LogicBlockType, targetScreenId = ''): LogicBlock => ({
-  id: makeId('block'),
-  type,
-  message: 'Hello from LobbyDroid!',
-  targetScreenId,
-  variableName: 'myVariable',
-  value: 'value',
-  conditionVariable: 'myVariable',
-  conditionOperator: 'equals',
-  conditionValue: 'value',
-  thenBlocks: [],
-  elseBlocks: []
-})
-
-const normalizeLogicBlocks = (items: unknown): LogicBlock[] => {
-  if (!Array.isArray(items)) return []
-  return items.filter((item: any) => item && typeof item === 'object').map((item: any) => ({
-    ...makeLogicBlock(item.type === 'navigate' || item.type === 'set-variable' || item.type === 'if' ? item.type : 'message'),
-    ...item,
-    id: typeof item.id === 'string' ? item.id : makeId('block'),
-    type: (['message', 'navigate', 'set-variable', 'if'].includes(item.type) ? item.type : 'message') as LogicBlockType,
-    message: typeof item.message === 'string' ? item.message : 'Hello from LobbyDroid!',
-    targetScreenId: typeof item.targetScreenId === 'string' ? item.targetScreenId : '',
-    variableName: typeof item.variableName === 'string' ? item.variableName : 'myVariable',
-    value: typeof item.value === 'string' ? item.value : 'value',
-    conditionVariable: typeof item.conditionVariable === 'string' ? item.conditionVariable : 'myVariable',
-    conditionOperator: (['equals', 'not-equals', 'contains', 'is-empty', 'not-empty'].includes(item.conditionOperator) ? item.conditionOperator : 'equals') as LogicConditionOperator,
-    conditionValue: typeof item.conditionValue === 'string' ? item.conditionValue : 'value',
-    thenBlocks: normalizeLogicBlocks(item.thenBlocks),
-    elseBlocks: normalizeLogicBlocks(item.elseBlocks)
-  }))
-}
-
-const normalizeEvents = (items: unknown): ScreenEvent[] => {
-  if (!Array.isArray(items)) return []
-  return items.filter((item: any) => item && typeof item.componentId === 'string').map((item: any) => ({
-    id: typeof item.id === 'string' ? item.id : makeId('event'),
-    componentId: item.componentId,
-    blocks: normalizeLogicBlocks(item.blocks)
-  }))
-}
 
 const normalizeComponents = (items: unknown): ScreenComponent[] => {
   if (!Array.isArray(items)) return []
@@ -232,13 +168,18 @@ function App() {
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
   const [previewNotice, setPreviewNotice] = useState('')
   const [logicComponentId, setLogicComponentId] = useState<string>(() => components.find((item) => item.kind === 'button')?.id ?? '')
-  const [newLogicBlockType, setNewLogicBlockType] = useState<LogicBlockType>('message')
+  const [selectedLogicNodeId, setSelectedLogicNodeId] = useState('')
+  const [connectionPort, setConnectionPort] = useState<LogicEdgePort>('next')
+  const [connectionTarget, setConnectionTarget] = useState('')
+  const [draggingGraphNode, setDraggingGraphNode] = useState<{ id: string; offsetX: number; offsetY: number } | null>(null)
   const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
   const logicButtons = components.filter((item) => item.kind === 'button')
   const selectedLogicEvent = activeScreen?.events?.find((event) => event.componentId === logicComponentId) ?? null
+  const selectedLogicNode = selectedLogicEvent?.nodes.find((node) => node.id === selectedLogicNodeId)
+    ?? selectedLogicEvent?.nodes.find((node) => node.type === 'event') ?? null
   const logicVariables = activeProjectRecord?.variables ?? {}
 
   useEffect(() => {
@@ -376,48 +317,82 @@ function App() {
     if (!button) return
     const existing = activeScreen?.events?.find((event) => event.componentId === button.id)
     setLogicComponentId(button.id)
-    if (existing) return
-    updateScreenEvents((events) => [...events, { id: makeId('event'), componentId: button.id, blocks: [] }])
+    if (existing) {
+      setSelectedLogicNodeId(existing.nodes.find((node) => node.type === 'event')?.id ?? '')
+      return
+    }
+    const nextEvent = createGraphEvent(button.id)
+    updateScreenEvents((events) => [...events, nextEvent])
+    setSelectedLogicNodeId(nextEvent.nodes[0].id)
   }
 
-  const addLogicBlock = (type: LogicBlockType, parentId?: string, branch?: 'thenBlocks' | 'elseBlocks') => {
+  const addLogicNode = (type: Exclude<LogicNodeType, 'event'>) => {
     if (!selectedLogicEvent) return
     const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)?.id ?? ''
-    const nextBlock = makeLogicBlock(type, firstDestination)
+    const node = createGraphNode(type, 360 + (selectedLogicEvent.nodes.length % 3) * 270, 90 + Math.floor(selectedLogicEvent.nodes.length / 3) * 190, firstDestination)
+    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, nodes: [...event.nodes, node] } : event))
+    setSelectedLogicNodeId(node.id)
+  }
+
+  const updateLogicNode = (nodeId: string, patch: Partial<LogicNode>) => {
+    if (!selectedLogicEvent) return
+    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id
+      ? { ...event, nodes: event.nodes.map((node) => node.id === nodeId ? { ...node, ...patch } : node) }
+      : event))
+  }
+
+  const connectLogicNodes = (fromId: string, toId: string, port: LogicEdgePort) => {
+    if (!selectedLogicEvent || !fromId || !toId || fromId === toId) return
     updateScreenEvents((events) => events.map((event) => {
       if (event.id !== selectedLogicEvent.id) return event
-      if (!parentId || !branch) return { ...event, blocks: [...event.blocks, nextBlock] }
-      const append = (blocks: LogicBlock[]): LogicBlock[] => blocks.map((block) => {
-        if (block.id === parentId) return { ...block, [branch]: [...block[branch], nextBlock] }
-        return { ...block, thenBlocks: append(block.thenBlocks), elseBlocks: append(block.elseBlocks) }
-      })
-      return { ...event, blocks: append(event.blocks) }
+      const edge = { id: makeId('edge'), from: fromId, to: toId, port }
+      return { ...event, edges: [...event.edges.filter((item) => !(item.from === fromId && item.port === port)), edge] }
     }))
+    setConnectionTarget('')
   }
 
-  const updateLogicBlock = (blockId: string, patch: Partial<LogicBlock>) => {
+  const deleteLogicNode = (nodeId: string) => {
     if (!selectedLogicEvent) return
-    const update = (blocks: LogicBlock[]): LogicBlock[] => blocks.map((block) => ({
-      ...block,
-      ...(block.id === blockId ? patch : {}),
-      thenBlocks: update(block.thenBlocks),
-      elseBlocks: update(block.elseBlocks)
-    }))
-    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, blocks: update(event.blocks) } : event))
+    const node = selectedLogicEvent.nodes.find((item) => item.id === nodeId)
+    if (!node || node.type === 'event') return
+    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id
+      ? { ...event, nodes: event.nodes.filter((item) => item.id !== nodeId), edges: event.edges.filter((edge) => edge.from !== nodeId && edge.to !== nodeId) }
+      : event))
+    setSelectedLogicNodeId(selectedLogicEvent.nodes.find((item) => item.type === 'event')?.id ?? '')
   }
 
-  const deleteLogicBlock = (blockId: string) => {
+  const disconnectLogicEdge = (edgeId: string) => {
     if (!selectedLogicEvent) return
-    const remove = (blocks: LogicBlock[]): LogicBlock[] => blocks
-      .filter((block) => block.id !== blockId)
-      .map((block) => ({ ...block, thenBlocks: remove(block.thenBlocks), elseBlocks: remove(block.elseBlocks) }))
-    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, blocks: remove(event.blocks) } : event))
+    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id
+      ? { ...event, edges: event.edges.filter((edge) => edge.id !== edgeId) }
+      : event))
   }
 
   const deleteLogicEvent = () => {
     if (!selectedLogicEvent) return
     updateScreenEvents((events) => events.filter((event) => event.id !== selectedLogicEvent.id))
+    setSelectedLogicNodeId('')
   }
+
+  const startGraphNodeDrag = (event: ReactMouseEvent<HTMLDivElement>, node: LogicNode) => {
+    const canvas = event.currentTarget.closest('.graph-canvas') as HTMLDivElement | null
+    if (!canvas) return
+    const bounds = canvas.getBoundingClientRect()
+    setSelectedLogicNodeId(node.id)
+    setDraggingGraphNode({ id: node.id, offsetX: event.clientX - bounds.left - node.x, offsetY: event.clientY - bounds.top - node.y })
+    event.preventDefault()
+  }
+
+  const handleGraphMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!draggingGraphNode || !selectedLogicEvent) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    updateLogicNode(draggingGraphNode.id, {
+      x: Math.max(16, event.clientX - bounds.left - draggingGraphNode.offsetX),
+      y: Math.max(16, event.clientY - bounds.top - draggingGraphNode.offsetY)
+    })
+  }
+
+  const handleGraphMouseUp = () => setDraggingGraphNode(null)
 
   const navigatePreviewToScreen = (screenId: string) => {
     const destination = activeProjectRecord?.screens.find((screen) => screen.id === screenId)
@@ -451,46 +426,17 @@ function App() {
     if (component.kind !== 'button') return
     const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id)
     if (screenEvent) {
-      const runtimeVariables: Record<string, string> = { ...(activeProjectRecord?.variables ?? {}) }
-      let variablesChanged = false
-      let notice = ''
-      const matchesCondition = (block: LogicBlock) => {
-        const actual = runtimeVariables[block.conditionVariable] ?? ''
-        if (block.conditionOperator === 'equals') return actual === block.conditionValue
-        if (block.conditionOperator === 'not-equals') return actual !== block.conditionValue
-        if (block.conditionOperator === 'contains') return actual.includes(block.conditionValue)
-        if (block.conditionOperator === 'is-empty') return actual.trim().length === 0
-        return actual.trim().length > 0
-      }
-      const runBlocks = (blocks: LogicBlock[]): boolean => {
-        for (const block of blocks) {
-          if (block.type === 'message') notice = block.message.trim() || 'Button clicked!'
-          if (block.type === 'set-variable') {
-            const name = block.variableName.trim()
-            if (name) {
-              runtimeVariables[name] = block.value
-              variablesChanged = true
-              notice = 'Set ' + name + ' = ' + block.value
-            }
-          }
-          if (block.type === 'if') {
-            if (runBlocks(matchesCondition(block) ? block.thenBlocks : block.elseBlocks)) return true
-          }
-          if (block.type === 'navigate') {
-            if (block.targetScreenId) navigatePreviewToScreen(block.targetScreenId)
-            else setPreviewNotice('Choose a destination screen in the Logic tab.')
-            return true
-          }
-        }
-        return false
-      }
-      const navigated = runBlocks(screenEvent.blocks)
-      if (variablesChanged && activeProjectRecord) {
+      const result = executeGraph(screenEvent, activeProjectRecord?.variables ?? {})
+      if (result.variablesChanged && activeProjectRecord) {
         setProjects((items) => items.map((project) => project.id === activeProjectRecord.id
-          ? { ...project, variables: runtimeVariables, updatedAt: new Date().toISOString() }
+          ? { ...project, variables: result.variables, updatedAt: new Date().toISOString() }
           : project))
       }
-      if (!navigated && notice) setPreviewNotice(notice)
+      if (result.navigateTo) {
+        navigatePreviewToScreen(result.navigateTo)
+      } else if (result.notice) {
+        setPreviewNotice(result.notice)
+      }
       return
     }
     if (component.onClickAction === 'navigate') {
@@ -864,55 +810,92 @@ function App() {
                 </div> : <div className="empty-inspector"><div className="empty-inspector-icon"><Settings2 size={19} /></div><strong>Select a component</strong><p>Choose an element on the phone preview to edit its properties.</p></div>}
               </div>
             </div>}
-            {view === 'logic' && <div className="logic-workspace">
-              <div className="logic-heading">
-                <div><div className="eyebrow"><span className="status-dot" /> VISUAL EVENT PROGRAMMING</div><h2>Logic Builder</h2><p>Connect button events to actions, variables, and conditions. Test everything in the phone preview.</p></div>
-                <div className="logic-variable-count"><Braces size={15} /><strong>{Object.keys(logicVariables).length}</strong><span>PROJECT VARIABLES</span></div>
+            {view === 'logic' && <div className="graph-workspace">
+              <div className="graph-heading">
+                <div><div className="eyebrow"><span className="status-dot" /> VISUAL EVENT PROGRAMMING</div><h2>Logic Graph</h2><p>Build behavior by connecting reusable nodes. Drag nodes to organize your flow; save happens automatically.</p></div>
+                <div className="graph-summary"><Workflow size={16} /><strong>{selectedLogicEvent?.nodes.length ?? 0}</strong><span>NODES IN THIS EVENT</span><i /><strong>{selectedLogicEvent?.edges.length ?? 0}</strong><span>CONNECTIONS</span></div>
               </div>
-              <div className="logic-layout">
-                <aside className="logic-events-panel">
-                  <div className="logic-panel-title"><span>BUTTON EVENTS</span><span>{activeScreen?.events?.length ?? 0}</span></div>
-                  {logicButtons.length === 0 ? <div className="logic-empty">No buttons on this screen yet. Add a Button in the Designer first.</div> : <>
-                    <label className="property-field logic-source-field"><span>EVENT SOURCE</span><select value={logicButtons.some((item) => item.id === logicComponentId) ? logicComponentId : ''} onChange={(event) => setLogicComponentId(event.target.value)}>
+              <div className="graph-layout">
+                <aside className="graph-sidebar">
+                  <div className="graph-panel-heading"><span>EVENTS</span><small>{activeScreen?.events?.length ?? 0}</small></div>
+                  {logicButtons.length === 0 ? <div className="graph-empty">Add a Button in Designer to create a click event.</div> : <>
+                    <label className="graph-field"><span>EVENT SOURCE</span><select value={logicButtons.some((item) => item.id === logicComponentId) ? logicComponentId : ''} onChange={(event) => { setLogicComponentId(event.target.value); setSelectedLogicNodeId('') }}>
                       <option value="">Choose a button</option>{logicButtons.map((button) => <option key={button.id} value={button.id}>{button.text || 'Button'}</option>)}
                     </select></label>
-                    <button className="logic-add-event" onClick={addLogicEvent}><Plus size={14} /> {activeScreen?.events?.some((event) => event.componentId === logicComponentId) ? 'Open event' : 'Create button event'}</button>
-                    <div className="logic-event-list">{logicButtons.filter((button) => activeScreen?.events?.some((event) => event.componentId === button.id)).map((button) => <button key={button.id} className={logicComponentId === button.id ? 'logic-event-item active' : 'logic-event-item'} onClick={() => setLogicComponentId(button.id)}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{activeScreen?.events?.find((event) => event.componentId === button.id)?.blocks.length ?? 0}</small></button>)}</div>
+                    <button className="graph-create-event" onClick={addLogicEvent}><Plus size={14} /> {activeScreen?.events?.some((event) => event.componentId === logicComponentId) ? 'Open selected event' : 'Create button event'}</button>
+                    <div className="graph-event-list">{logicButtons.filter((button) => activeScreen?.events?.some((event) => event.componentId === button.id)).map((button) => {
+                      const event = activeScreen?.events?.find((item) => item.componentId === button.id)
+                      return <button key={button.id} className={logicComponentId === button.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicComponentId(button.id); setSelectedLogicNodeId(event?.nodes.find((node) => node.type === 'event')?.id ?? '') }}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{Math.max(0, (event?.nodes.length ?? 1) - 1)}</small></button>
+                    })}</div>
                   </>}
-                  <div className="logic-variables">
-                    <div className="logic-panel-title"><span>PROJECT VARIABLES</span><span>{Object.keys(logicVariables).length}</span></div>
-                    {Object.entries(logicVariables).length === 0 ? <p>No variables yet. Add a Set Variable block to create one.</p> : Object.entries(logicVariables).map(([name, value]) => <div className="logic-variable-row" key={name}><code>{name}</code><span>{value}</span></div>)}
+                  <div className="graph-palette">
+                    <div className="graph-panel-heading"><span>NODE PALETTE</span><small>ADD TO CANVAS</small></div>
+                    <button onClick={() => addLogicNode('message')} disabled={!selectedLogicEvent}><span className="graph-palette-icon message"><Zap size={13} /></span><span><strong>Show Message</strong><small>Display a preview notice</small></span><Plus size={13} /></button>
+                    <button onClick={() => addLogicNode('navigate')} disabled={!selectedLogicEvent}><span className="graph-palette-icon navigate"><ArrowLeft size={13} /></span><span><strong>Navigate</strong><small>Open another screen</small></span><Plus size={13} /></button>
+                    <button onClick={() => addLogicNode('set-variable')} disabled={!selectedLogicEvent}><span className="graph-palette-icon variable"><Braces size={13} /></span><span><strong>Set Variable</strong><small>Store project data</small></span><Plus size={13} /></button>
+                    <button onClick={() => addLogicNode('condition')} disabled={!selectedLogicEvent}><span className="graph-palette-icon condition"><Workflow size={13} /></span><span><strong>If / Else</strong><small>Choose a branch</small></span><Plus size={13} /></button>
+                  </div>
+                  <div className="graph-variables">
+                    <div className="graph-panel-heading"><span>PROJECT VARIABLES</span><small>{Object.keys(logicVariables).length}</small></div>
+                    {Object.entries(logicVariables).length === 0 ? <p>Variables appear here when a Set Variable node runs in preview.</p> : Object.entries(logicVariables).map(([name, value]) => <div className="graph-variable" key={name}><code>{name}</code><span>{value}</span></div>)}
                   </div>
                 </aside>
-                <main className="logic-editor-panel">
-                  {selectedLogicEvent ? <>
-                    <div className="logic-event-header">
-                      <div className="logic-trigger-icon"><Zap size={16} /></div>
-                      <div><span>EVENT TRIGGER</span><strong>When “{logicButtons.find((button) => button.id === logicComponentId)?.text || 'Button'}” is clicked</strong></div>
-                      <button className="logic-delete-event" onClick={deleteLogicEvent}><Trash2 size={13} /> Remove event</button>
+                <main className="graph-canvas-panel">
+                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Select a node, then connect it from the inspector.</span><button onClick={() => { if (selectedLogicEvent) setSelectedLogicNodeId(selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? '') }}><Zap size={12} /> Start node</button></div></div>
+                  {selectedLogicEvent ? <div className="graph-canvas-scroll">
+                    <div className="graph-canvas" onMouseMove={handleGraphMouseMove} onMouseUp={handleGraphMouseUp} onMouseLeave={handleGraphMouseUp}>
+                      <svg className="graph-wires" width="1900" height="1200" aria-hidden="true">
+                        {selectedLogicEvent.edges.map((edge) => {
+                          const from = selectedLogicEvent.nodes.find((node) => node.id === edge.from)
+                          const to = selectedLogicEvent.nodes.find((node) => node.id === edge.to)
+                          if (!from || !to) return null
+                          const startY = from.y + (from.type === 'condition' ? (edge.port === 'true' ? 64 : 94) : 78)
+                          const startX = from.x + 224
+                          const endX = to.x
+                          const endY = to.y + 48
+                          const curve = Math.max(45, (endX - startX) / 2)
+                          return <g key={edge.id}><path className={'graph-wire ' + edge.port} d={`M ${startX} ${startY} C ${startX + curve} ${startY}, ${endX - curve} ${endY}, ${endX} ${endY}`} /><text className="graph-wire-label" x={(startX + endX) / 2} y={(startY + endY) / 2 - 7}>{edge.port === 'true' ? 'TRUE' : edge.port === 'false' ? 'FALSE' : ''}</text></g>
+                        })}
+                      </svg>
+                      {selectedLogicEvent.nodes.map((node) => <article key={node.id} className={selectedLogicNode?.id === node.id ? 'graph-node selected' : 'graph-node'} style={{ left: node.x, top: node.y }} onClick={() => setSelectedLogicNodeId(node.id)}>
+                        <div className={'graph-node-header ' + node.type} onMouseDown={(event) => startGraphNodeDrag(event, node)}>
+                          <span className="graph-node-symbol">{node.type === 'event' ? <Zap size={13} /> : node.type === 'message' ? <MousePointerClick size={13} /> : node.type === 'navigate' ? <Smartphone size={13} /> : node.type === 'set-variable' ? <Braces size={13} /> : <Workflow size={13} />}</span>
+                          <strong>{node.type === 'event' ? 'BUTTON CLICKED' : node.type === 'message' ? 'SHOW MESSAGE' : node.type === 'navigate' ? 'NAVIGATE' : node.type === 'set-variable' ? 'SET VARIABLE' : 'IF / ELSE'}</strong>
+                          {node.type !== 'event' && <button title="Delete node" onClick={(event) => { event.stopPropagation(); deleteLogicNode(node.id) }}><X size={12} /></button>}
+                        </div>
+                        <div className="graph-node-body">
+                          {node.type === 'event' && <><strong>{logicButtons.find((button) => button.id === logicComponentId)?.text || 'Button'}</strong><span>Starts this event flow</span></>}
+                          {node.type === 'message' && <><span>Show preview notice</span><strong>{node.message || 'Hello there!'}</strong></>}
+                          {node.type === 'navigate' && <><span>Open screen</span><strong>{activeProjectRecord?.screens.find((screen) => screen.id === node.targetScreenId)?.name || 'Choose destination'}</strong></>}
+                          {node.type === 'set-variable' && <><span>Variable</span><strong>{node.variableName} = {node.value}</strong></>}
+                          {node.type === 'condition' && <><span>Check variable</span><strong>{node.conditionVariable} {node.conditionOperator.replace('-', ' ')} {['is-empty', 'not-empty'].includes(node.conditionOperator) ? '' : node.conditionValue}</strong><small>TRUE / FALSE outputs</small></>}
+                        </div>
+                        <div className={'graph-node-ports ' + (node.type === 'condition' ? 'branches' : '')}><span>{node.type === 'condition' ? 'TRUE' : 'OUTPUT'}</span>{node.type === 'condition' && <span>FALSE</span>}</div>
+                      </article>)}
+                      {selectedLogicEvent.nodes.length === 1 && <div className="graph-canvas-empty"><Workflow size={25} /><strong>Your graph starts here</strong><span>Add nodes from the palette, then connect them using the inspector.</span></div>}
                     </div>
-                    <div className="logic-flow-label"><Workflow size={14} /> ACTION FLOW <span>Runs from top to bottom</span></div>
-                    {selectedLogicEvent.blocks.length === 0 && <div className="logic-empty-flow"><Blocks size={24} /><strong>Your event is empty</strong><span>Add your first block to decide what happens when this button is clicked.</span></div>}
-                    <div className="logic-block-list">
-                      {selectedLogicEvent.blocks.map((block, index) => <div className="logic-block" key={block.id}>
-                        <div className="logic-block-top"><span className={'logic-block-number ' + block.type}>{index + 1}</span><strong>{block.type === 'if' ? 'IF / ELSE CONDITION' : block.type === 'set-variable' ? 'SET VARIABLE' : block.type === 'navigate' ? 'NAVIGATE TO SCREEN' : 'SHOW MESSAGE'}</strong><button title="Delete block" onClick={() => deleteLogicBlock(block.id)}><Trash2 size={12} /></button></div>
-                        {block.type === 'message' && <label className="property-field"><span>MESSAGE TO SHOW IN PREVIEW</span><input value={block.message} onChange={(event) => updateLogicBlock(block.id, { message: event.target.value })} placeholder="Hello there!" /></label>}
-                        {block.type === 'navigate' && <label className="property-field"><span>DESTINATION SCREEN</span><select value={block.targetScreenId} onChange={(event) => updateLogicBlock(block.id, { targetScreenId: event.target.value })}><option value="">Choose a screen</option>{activeProjectRecord?.screens.filter((screen) => screen.id !== activeScreenId).map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}</select></label>}
-                        {block.type === 'set-variable' && <div className="logic-fields-two"><label className="property-field"><span>VARIABLE NAME</span><input value={block.variableName} onChange={(event) => updateLogicBlock(block.id, { variableName: event.target.value })} placeholder="score" /></label><label className="property-field"><span>VALUE</span><input value={block.value} onChange={(event) => updateLogicBlock(block.id, { value: event.target.value })} placeholder="10" /></label></div>}
-                        {block.type === 'if' && <div className="logic-condition">
-                          <div className="logic-fields-two"><label className="property-field"><span>VARIABLE</span><input value={block.conditionVariable} onChange={(event) => updateLogicBlock(block.id, { conditionVariable: event.target.value })} placeholder="score" /></label><label className="property-field"><span>RULE</span><select value={block.conditionOperator} onChange={(event) => updateLogicBlock(block.id, { conditionOperator: event.target.value as LogicConditionOperator })}><option value="equals">equals</option><option value="not-equals">does not equal</option><option value="contains">contains</option><option value="is-empty">is empty</option><option value="not-empty">is not empty</option></select></label></div>
-                          {!['is-empty', 'not-empty'].includes(block.conditionOperator) && <label className="property-field"><span>COMPARE WITH</span><input value={block.conditionValue} onChange={(event) => updateLogicBlock(block.id, { conditionValue: event.target.value })} /></label>}
-                          <div className="logic-branches">
-                            <div className="logic-branch then"><div className="logic-branch-title"><strong>THEN</strong><button onClick={() => addLogicBlock('message', block.id, 'thenBlocks')}><Plus size={11} /> Message</button><button onClick={() => addLogicBlock('set-variable', block.id, 'thenBlocks')}><Plus size={11} /> Variable</button></div>{block.thenBlocks.length ? block.thenBlocks.map((nested) => <div className="logic-nested-action" key={nested.id}><strong>{nested.type === 'set-variable' ? 'Set ' + nested.variableName : nested.type === 'navigate' ? 'Navigate' : nested.type === 'if' ? 'Nested condition' : 'Show message'}</strong>{nested.type === 'message' && <input value={nested.message} onChange={(event) => updateLogicBlock(nested.id, { message: event.target.value })} />}{nested.type === 'set-variable' && <div className="logic-fields-two"><input value={nested.variableName} onChange={(event) => updateLogicBlock(nested.id, { variableName: event.target.value })} /><input value={nested.value} onChange={(event) => updateLogicBlock(nested.id, { value: event.target.value })} /></div>}<button onClick={() => deleteLogicBlock(nested.id)}><Trash2 size={11} /></button></div>) : <p>No THEN actions yet.</p>}</div>
-                            <div className="logic-branch else"><div className="logic-branch-title"><strong>ELSE</strong><button onClick={() => addLogicBlock('message', block.id, 'elseBlocks')}><Plus size={11} /> Message</button><button onClick={() => addLogicBlock('set-variable', block.id, 'elseBlocks')}><Plus size={11} /> Variable</button></div>{block.elseBlocks.length ? block.elseBlocks.map((nested) => <div className="logic-nested-action" key={nested.id}><strong>{nested.type === 'set-variable' ? 'Set ' + nested.variableName : nested.type === 'navigate' ? 'Navigate' : nested.type === 'if' ? 'Nested condition' : 'Show message'}</strong>{nested.type === 'message' && <input value={nested.message} onChange={(event) => updateLogicBlock(nested.id, { message: event.target.value })} />}{nested.type === 'set-variable' && <div className="logic-fields-two"><input value={nested.variableName} onChange={(event) => updateLogicBlock(nested.id, { variableName: event.target.value })} /><input value={nested.value} onChange={(event) => updateLogicBlock(nested.id, { value: event.target.value })} /></div>}<button onClick={() => deleteLogicBlock(nested.id)}><Trash2 size={11} /></button></div>) : <p>No ELSE actions yet.</p>}</div>
-                          </div>
-                        </div>}
-                      </div>)}
-                    </div>
-                    <div className="logic-add-row"><select value={newLogicBlockType} onChange={(event) => setNewLogicBlockType(event.target.value as LogicBlockType)}><option value="message">Show message</option><option value="navigate">Navigate to screen</option><option value="set-variable">Set variable</option><option value="if">If / else condition</option></select><button onClick={() => addLogicBlock(newLogicBlockType)}><Plus size={14} /> Add block</button></div>
-                    <p className="logic-test-hint"><Smartphone size={13} /> Open Designer and click this button in the phone preview to run its event.</p>
-                  </> : <div className="logic-empty-flow"><Workflow size={28} /><strong>Select a button event</strong><span>Choose a button on the left, then create an event to start connecting logic blocks.</span></div>}
+                  </div> : <div className="graph-no-event"><Workflow size={30} /><strong>Create or select a button event</strong><span>The node canvas will appear here once an event is selected.</span></div>}
+                  <div className="graph-canvas-footer"><span><span className="status-dot" /> Saved automatically</span><span>{selectedLogicEvent?.nodes.length ?? 0} nodes · {selectedLogicEvent?.edges.length ?? 0} connections</span></div>
                 </main>
+                <aside className="graph-inspector">
+                  <div className="graph-panel-heading"><span>NODE INSPECTOR</span><small>{selectedLogicNode?.type ?? 'NONE'}</small></div>
+                  {selectedLogicNode ? <>
+                    <div className="graph-inspector-title"><span className={'graph-palette-icon ' + selectedLogicNode.type}>{selectedLogicNode.type === 'event' ? <Zap size={14} /> : selectedLogicNode.type === 'message' ? <MousePointerClick size={14} /> : selectedLogicNode.type === 'navigate' ? <Smartphone size={14} /> : selectedLogicNode.type === 'set-variable' ? <Braces size={14} /> : <Workflow size={14} />}</span><div><strong>{selectedLogicNode.type === 'event' ? 'Button Click Event' : selectedLogicNode.type === 'message' ? 'Show Message' : selectedLogicNode.type === 'navigate' ? 'Navigate to Screen' : selectedLogicNode.type === 'set-variable' ? 'Set Variable' : 'If / Else Condition'}</strong><small>Selected graph node</small></div></div>
+                    {selectedLogicNode.type === 'message' && <label className="graph-field"><span>MESSAGE</span><textarea value={selectedLogicNode.message} onChange={(event) => updateLogicNode(selectedLogicNode.id, { message: event.target.value })} /></label>}
+                    {selectedLogicNode.type === 'navigate' && <label className="graph-field"><span>DESTINATION SCREEN</span><select value={selectedLogicNode.targetScreenId} onChange={(event) => updateLogicNode(selectedLogicNode.id, { targetScreenId: event.target.value })}><option value="">Choose a screen</option>{activeProjectRecord?.screens.filter((screen) => screen.id !== activeScreenId).map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}</select></label>}
+                    {selectedLogicNode.type === 'set-variable' && <><label className="graph-field"><span>VARIABLE NAME</span><input value={selectedLogicNode.variableName} onChange={(event) => updateLogicNode(selectedLogicNode.id, { variableName: event.target.value })} /></label><label className="graph-field"><span>VALUE</span><input value={selectedLogicNode.value} onChange={(event) => updateLogicNode(selectedLogicNode.id, { value: event.target.value })} /></label></>}
+                    {selectedLogicNode.type === 'condition' && <><label className="graph-field"><span>VARIABLE TO CHECK</span><input value={selectedLogicNode.conditionVariable} onChange={(event) => updateLogicNode(selectedLogicNode.id, { conditionVariable: event.target.value })} /></label><label className="graph-field"><span>RULE</span><select value={selectedLogicNode.conditionOperator} onChange={(event) => updateLogicNode(selectedLogicNode.id, { conditionOperator: event.target.value as LogicNode['conditionOperator'] })}><option value="equals">equals</option><option value="not-equals">does not equal</option><option value="contains">contains</option><option value="is-empty">is empty</option><option value="not-empty">is not empty</option></select></label>{!['is-empty', 'not-empty'].includes(selectedLogicNode.conditionOperator) && <label className="graph-field"><span>COMPARE WITH</span><input value={selectedLogicNode.conditionValue} onChange={(event) => updateLogicNode(selectedLogicNode.id, { conditionValue: event.target.value })} /></label>}</>}
+                    {selectedLogicNode.type !== 'event' && <>
+                      <div className="graph-section-label">CONNECTIONS</div>
+                      <label className="graph-field"><span>OUTPUT PORT</span><select value={connectionPort} onChange={(event) => setConnectionPort(event.target.value as LogicEdgePort)}>{(selectedLogicNode.type === 'condition' ? ['true', 'false'] : ['next']).map((port) => <option key={port} value={port}>{port.toUpperCase()}</option>)}</select></label>
+                      <label className="graph-field"><span>CONNECT TO NODE</span><select value={connectionTarget} onChange={(event) => setConnectionTarget(event.target.value)}><option value="">Choose node</option>{selectedLogicEvent?.nodes.filter((node) => node.id !== selectedLogicNode.id && node.type !== 'event').map((node) => <option key={node.id} value={node.id}>{node.type.toUpperCase()} · {node.id.slice(-5)}</option>)}</select></label>
+                      <button className="graph-connect-button" disabled={!connectionTarget} onClick={() => connectLogicNodes(selectedLogicNode.id, connectionTarget, connectionPort)}><Workflow size={13} /> Connect nodes</button>
+                    </>}
+                    {selectedLogicEvent && selectedLogicEvent.edges.filter((edge) => edge.from === selectedLogicNode.id || edge.to === selectedLogicNode.id).length > 0 && <div className="graph-connection-list"><div className="graph-section-label">LINKED EDGES</div>{selectedLogicEvent.edges.filter((edge) => edge.from === selectedLogicNode.id || edge.to === selectedLogicNode.id).map((edge) => <div key={edge.id}><span>{edge.port.toUpperCase()} → {selectedLogicEvent.nodes.find((node) => node.id === edge.to)?.type ?? 'node'}</span><button onClick={() => disconnectLogicEdge(edge.id)} title="Disconnect"><X size={12} /></button></div>)}</div>}
+                    {selectedLogicNode.type !== 'event' && <button className="graph-delete-node" onClick={() => deleteLogicNode(selectedLogicNode.id)}><Trash2 size={13} /> Delete node</button>}
+                    <p className="graph-inspector-help">Connect each output to the next node. Condition nodes have separate TRUE and FALSE outputs. A missing connection ends that path.</p>
+                  </> : <div className="graph-inspector-empty"><Settings2 size={22} /><strong>Select a node</strong><span>Choose a node on the canvas to edit its settings and connections.</span></div>}
+                </aside>
               </div>
             </div>}
             {view === 'code' && <div className="code-workspace"><div className="code-sidebar"><span>PROJECT FILES</span><div><FolderOpen size={14} /> app</div><div className="file-active"><Braces size={14} /> MainActivity.java</div><div><Folder size={14} /> res</div><div><Folder size={14} /> assets</div></div><div className="code-content"><div className="code-filebar"><Braces size={14} /> MainActivity.java <span>READ ONLY PREVIEW</span></div><pre><code>{`package com.example.myapp;
