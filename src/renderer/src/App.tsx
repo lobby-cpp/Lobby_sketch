@@ -319,11 +319,13 @@ function App() {
     setLogicComponentId(button.id)
     if (existing) {
       setSelectedLogicNodeId(existing.nodes.find((node) => node.type === 'event')?.id ?? '')
+      setConnectionPort('next')
       return
     }
     const nextEvent = createGraphEvent(button.id)
     updateScreenEvents((events) => [...events, nextEvent])
     setSelectedLogicNodeId(nextEvent.nodes[0].id)
+    setConnectionPort('next')
   }
 
   const addLogicNode = (type: Exclude<LogicNodeType, 'event'>) => {
@@ -767,22 +769,6 @@ function App() {
                   {(selectedComponent.kind === 'text' || selectedComponent.kind === 'button' || selectedComponent.kind === 'image' || selectedComponent.kind === 'container' || selectedComponent.kind === 'switch') && <label className="property-field"><span>TEXT / LABEL</span><input value={selectedComponent.text} onChange={(event) => updateSelectedComponent({ text: event.target.value })} /></label>}
                   {selectedComponent.kind === 'input' && <label className="property-field"><span>PLACEHOLDER</span><input value={selectedComponent.hint} onChange={(event) => updateSelectedComponent({ hint: event.target.value })} /></label>}
                   {selectedComponent.kind === 'button' && <div className="event-properties-section">
-                    <div className="component-group"><MousePointerClick size={12} /> CLICK EVENT</div>
-                    <label className="property-field"><span>ON CLICK</span><select value={selectedComponent.onClickAction ?? 'none'} onChange={(event) => {
-                      const action = event.target.value as NonNullable<ScreenComponent['onClickAction']>
-                      const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)
-                      updateSelectedComponent({
-                        onClickAction: action,
-                        targetScreenId: action === 'navigate' ? (selectedComponent.targetScreenId || firstDestination?.id || '') : selectedComponent.targetScreenId
-                      })
-                    }}><option value="none">Do nothing</option><option value="navigate">Navigate to screen</option><option value="message">Show message</option></select></label>
-                    {selectedComponent.onClickAction === 'navigate' && <label className="property-field"><span>DESTINATION SCREEN</span><select value={selectedComponent.targetScreenId ?? ''} disabled={!activeProjectRecord || activeProjectRecord.screens.filter((screen) => screen.id !== activeScreenId).length === 0} onChange={(event) => updateSelectedComponent({ targetScreenId: event.target.value })}>
-                      <option value="">Choose a screen</option>{activeProjectRecord?.screens.filter((screen) => screen.id !== activeScreenId).map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}
-                    </select>{activeProjectRecord && activeProjectRecord.screens.length < 2 && <span className="property-help">Create another screen to enable navigation.</span>}</label>}
-                    {selectedComponent.onClickAction === 'message' && <label className="property-field"><span>MESSAGE</span><input value={selectedComponent.clickMessage ?? ''} placeholder="Welcome to LobbyDroid!" onChange={(event) => updateSelectedComponent({ clickMessage: event.target.value })} /></label>}
-                    <p className="event-hint">Click this button in the phone preview to test its action.</p>
-                  </div>}
-                  {selectedComponent.kind === 'button' && <div className="event-properties-section">
                     <div className="event-section-title"><MousePointerClick size={13} /> CLICK EVENT</div>
                     <label className="property-field"><span>ON CLICK</span><select value={selectedComponent.onClickAction ?? 'none'} onChange={(event) => {
                       const action = event.target.value as NonNullable<ScreenComponent['onClickAction']>
@@ -825,7 +811,7 @@ function App() {
                     <button className="graph-create-event" onClick={addLogicEvent}><Plus size={14} /> {activeScreen?.events?.some((event) => event.componentId === logicComponentId) ? 'Open selected event' : 'Create button event'}</button>
                     <div className="graph-event-list">{logicButtons.filter((button) => activeScreen?.events?.some((event) => event.componentId === button.id)).map((button) => {
                       const event = activeScreen?.events?.find((item) => item.componentId === button.id)
-                      return <button key={button.id} className={logicComponentId === button.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicComponentId(button.id); setSelectedLogicNodeId(event?.nodes.find((node) => node.type === 'event')?.id ?? '') }}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{Math.max(0, (event?.nodes.length ?? 1) - 1)}</small></button>
+                      return <button key={button.id} className={logicComponentId === button.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicComponentId(button.id); setSelectedLogicNodeId(event?.nodes.find((node) => node.type === 'event')?.id ?? ''); setConnectionPort('next') }}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{Math.max(0, (event?.nodes.length ?? 1) - 1)}</small></button>
                     })}</div>
                   </>}
                   <div className="graph-palette">
@@ -841,7 +827,7 @@ function App() {
                   </div>
                 </aside>
                 <main className="graph-canvas-panel">
-                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Select a node, then connect it from the inspector.</span><button onClick={() => { if (selectedLogicEvent) setSelectedLogicNodeId(selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? '') }}><Zap size={12} /> Start node</button></div></div>
+                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Select a node, then connect it from the inspector.</span><button onClick={() => { if (selectedLogicEvent) setSelectedLogicNodeId(selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''); setConnectionPort('next') }}><Zap size={12} /> Start node</button></div></div>
                   {selectedLogicEvent ? <div className="graph-canvas-scroll">
                     <div className="graph-canvas" onMouseMove={handleGraphMouseMove} onMouseUp={handleGraphMouseUp} onMouseLeave={handleGraphMouseUp}>
                       <svg className="graph-wires" width="1900" height="1200" aria-hidden="true">
