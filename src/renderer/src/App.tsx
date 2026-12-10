@@ -1163,7 +1163,7 @@ function App() {
       runPreviewGraphEvent(screenEvent)
       return
     }
-    if (component.kind !== 'button') return
+    if (component.kind !== 'button' && component.kind !== 'materialButton') return
     if (component.onClickAction === 'navigate') {
       if (!component.targetScreenId) {
         setPreviewNotice('Choose a destination screen in the button properties.')
@@ -1601,7 +1601,7 @@ function App() {
                   {['spinner', 'autoComplete', 'listView', 'gridView', 'recyclerView', 'tabLayout'].includes(selectedComponent.kind) && <label className="property-field"><span>OPTIONS · ONE PER LINE</span><textarea rows={4} value={(selectedComponent.options ?? []).join('\n')} onChange={(event) => updateSelectedComponent({ options: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })} /></label>}
                   {['progress', 'seekbar', 'rating'].includes(selectedComponent.kind) && <label className="property-field"><span>PROGRESS · {selectedComponent.progress ?? 50}%</span><input type="range" min="0" max="100" value={selectedComponent.progress ?? 50} onChange={(event) => updateSelectedComponent({ progress: Number(event.target.value) })} /></label>}
                   {selectedComponent.kind === 'seekbar' && <label className="property-field"><span>INITIAL VALUE · {selectedComponent.progress ?? 50}</span><input type="range" min="0" max="100" value={selectedComponent.progress ?? 50} onChange={(event) => updateSelectedComponent({ progress: Number(event.target.value) })} /></label>}
-                  {selectedComponent.kind === 'button' && <div className="event-properties-section">
+                  {(selectedComponent.kind === 'button' || selectedComponent.kind === 'materialButton') && <div className="event-properties-section">
                     <div className="event-section-title"><MousePointerClick size={13} /> CLICK EVENT</div>
                     <label className="property-field"><span>ON CLICK</span><select value={selectedComponent.onClickAction ?? 'none'} onChange={(event) => {
                       const action = event.target.value as NonNullable<ScreenComponent['onClickAction']>
