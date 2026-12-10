@@ -668,12 +668,20 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
               if (input.dataType === 'component' || input.dataType === 'view') {
                 const options = input.dataType === 'view'
                   ? screenComponents.map((item) => ({ id: item.androidId || item.id, name: item.androidId || item.text || item.kind }))
-                  : activity.componentInstances.filter((item) => {
-                    if (!input.typeName) return true
-                    const definition = model.componentDefinitions.find((candidate) => candidate.id === item.definitionId)
-                    return Boolean(definition && [definition.name, definition.typeName, definition.variableTypeName, definition.buildClass].some((value) => value.toLowerCase() === input.typeName!.toLowerCase()))
-                  }).map((item) => ({ id: item.instanceName, name: item.instanceName }))
+                  : input.typeName?.toLowerCase() === 'activity'
+                    ? [{ id: 'this', name: activityName }]
+                    : activity.componentInstances.filter((item) => {
+                      if (!input.typeName) return true
+                      const definition = model.componentDefinitions.find((candidate) => candidate.id === item.definitionId)
+                      return Boolean(definition && [definition.name, definition.typeName, definition.variableTypeName, definition.buildClass].some((value) => value.toLowerCase() === input.typeName!.toLowerCase()))
+                    }).map((item) => ({ id: item.instanceName, name: item.instanceName }))
                 return <label className="ps-instance-input" key={input.id}><span>{input.label}</span><select value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="">Select {input.label.toLowerCase()}</option>{options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
+              }
+              if (input.dataType === 'boolean') {
+                return <label className="ps-instance-input" key={input.id}><span>{input.label}</span><select value={value === 'false' ? 'false' : 'true'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="true">true</option><option value="false">false</option></select></label>
+              }
+              if (input.inputOnly) {
+                return <label className="ps-instance-input" key={input.id}><span>{input.label}<small>Java expression</small></span><textarea rows={2} value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} /></label>
               }
               return <label className="ps-instance-input" key={input.id}><span>{input.label}</span><input type={input.dataType === 'number' ? 'number' : 'text'} value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} /></label>
             }
