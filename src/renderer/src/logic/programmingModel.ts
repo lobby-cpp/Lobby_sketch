@@ -98,6 +98,7 @@ export interface EventGroupDefinition {
   description: string
   ownerKind: EventOwnerKind
   ownerType: string
+  listenerTemplateId?: string
   eventDefinitionIds: string[]
   builtIn?: boolean
 }
