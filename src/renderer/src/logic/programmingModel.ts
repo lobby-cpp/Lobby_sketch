@@ -499,8 +499,8 @@ export const compileBlockWorkspace = (
         break
       }
       chainSeen.add(currentId)
-      const instance = blocks[currentId]
-      const definition = instance && definitionById.get(instance.definitionId)
+      const instance: BlockInstance | undefined = blocks[currentId]
+      const definition: BlockDefinition | undefined = instance ? definitionById.get(instance.definitionId) : undefined
       if (!instance || !definition) break
       definition.imports.forEach((item) => imports.add(item))
       const values: Record<string, string> = {}
