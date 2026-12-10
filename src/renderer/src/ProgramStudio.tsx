@@ -731,7 +731,9 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
                     return Boolean(component && [component.name, component.typeName, component.variableTypeName, component.buildClass].some((name) => name.toLowerCase() === input.typeName!.toLowerCase()))
                   }).map((item) => ({ id: item.instanceName, name: item.instanceName }))
               const fallbackField = input.dataType === 'component' || input.dataType === 'view'
-                ? <select value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="">Choose {input.typeName || input.label}…</option>{fieldOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+                ? fieldOptions.length > 0
+                  ? <select value={value} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="">Choose {input.typeName || input.label}…</option>{fieldOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+                  : <input type="text" value={value} placeholder={'Enter ' + (input.typeName || input.label) + ' variable'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })} />
                 : input.dataType === 'boolean'
                   ? <select value={value === 'false' ? 'false' : 'true'} onChange={(event) => updateBlockInstance(rootId, { fields: { ...instance.fields, [input.id]: event.target.value } })}><option value="true">true</option><option value="false">false</option></select>
                   : input.dataType === 'number'
@@ -920,6 +922,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
           </div>
           <div className="ps-divider" />
           <div className="ps-panel-heading">PALETTES <small>{model.palettes.length}</small></div>
+          {model.palettes.length < 100 && <div className="ps-catalog-prompt"><b>Full Sketchware catalog not loaded</b><span>Import block.json, palette.json, component.json, events.json and listeners.json using the button above to load the full palette and block library.</span></div>}
           <input className="ps-palette-search" aria-label="Search palettes" placeholder="Search palettes…" value={workspacePaletteSearch} onChange={(event) => setWorkspacePaletteSearch(event.target.value)} />
           <div className="ps-workspace-palette-list">
             {visibleWorkspacePalettes.map((palette) => <button key={palette.id} className={selectedPaletteId === palette.id ? 'ps-workspace-palette active' : 'ps-workspace-palette'} onClick={() => setSelectedPaletteId(palette.id)}>
