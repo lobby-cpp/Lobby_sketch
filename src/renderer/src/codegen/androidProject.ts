@@ -910,7 +910,55 @@ const activitySource = (
     '        super.onCreate(savedInstanceState);',
     '        setContentView(R.layout.activity_' + safeResourceName(screen.id) + ');'
   ]
-  source.push(...componentRequirements.initialization.map((line) => '        ' + line), ...componentBindings, ...legacyButtonBindings)
+  const viewVariableNames = new Set<string>()
+  const viewVariableBindings = components.map((component) => {
+    const viewId = componentIds.get(component.id)
+    if (!viewId) return ''
+    const baseName = safeJavaName(component.androidId || component.id, 'view')
+    let variableName = baseName
+    let suffix = 2
+    while (viewVariableNames.has(variableName)) variableName = baseName + suffix++
+    viewVariableNames.add(variableName)
+    const viewTypeByKind: Record<string, string> = {
+      text: 'android.widget.TextView',
+      image: 'android.widget.TextView',
+      button: 'android.widget.Button',
+      materialButton: 'android.widget.Button',
+      input: 'android.widget.EditText',
+      switch: 'android.widget.Switch',
+      checkbox: 'android.widget.CheckBox',
+      radio: 'android.widget.RadioButton',
+      progress: 'android.widget.ProgressBar',
+      seekbar: 'android.widget.SeekBar',
+      spinner: 'android.widget.Spinner',
+      datePicker: 'android.widget.DatePicker',
+      timePicker: 'android.widget.TimePicker',
+      calendar: 'android.widget.CalendarView',
+      rating: 'android.widget.RatingBar',
+      autoComplete: 'android.widget.AutoCompleteTextView',
+      webView: 'android.webkit.WebView',
+      videoView: 'android.widget.VideoView',
+      listView: 'android.widget.ListView',
+      gridView: 'android.widget.GridView',
+      recyclerView: 'androidx.recyclerview.widget.RecyclerView',
+      textClock: 'android.widget.TextClock',
+      scrollView: 'android.widget.ScrollView',
+      horizontalScroll: 'android.widget.HorizontalScrollView',
+      frame: 'android.widget.FrameLayout',
+      radioGroup: 'android.widget.RadioGroup',
+      materialCard: 'com.google.android.material.card.MaterialCardView',
+      swipeRefresh: 'androidx.swiperefreshlayout.widget.SwipeRefreshLayout',
+      tabLayout: 'com.google.android.material.tabs.TabLayout'
+    }
+    const viewType = viewTypeByKind[component.kind] ?? 'android.view.View'
+    return '        final ' + viewType + ' ' + variableName + ' = findViewById(R.id.' + viewId + ');'
+  }).filter(Boolean)
+  source.push(
+    ...componentRequirements.initialization.map((line) => '        ' + line),
+    ...viewVariableBindings,
+    ...componentBindings,
+    ...legacyButtonBindings
+  )
   for (const method of lifecycleCalls.get('onCreate') ?? []) source.push('        ' + method + '();')
   source.push('    }')
 
