@@ -131,7 +131,7 @@ export const importSketchwareCatalog = (
   const importedComponents: ComponentDefinition[] = componentRows.map((item, index) => {
     const variableTypeName = str(item.varName, str(item.typeName)).trim()
     const additionalVariables = str(item.additionalVar)
-    const validJavaType = /^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*(?:<[^;{}]+>)?(?:\\[\\])?$/.test(variableTypeName)
+    const validJavaType = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:<[^;{}]+>)?(?:\[\])?$/.test(variableTypeName)
     return {
       id: 'sketchware-component-' + safeId(str(item.name, 'component-' + index)) + '-' + index,
       name: str(item.name, 'Component ' + (index + 1)),
