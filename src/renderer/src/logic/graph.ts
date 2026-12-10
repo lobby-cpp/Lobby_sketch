@@ -202,6 +202,47 @@ const readCondition = (node: LogicNode, variables: Record<string, string>) => {
   return actual.trim().length > 0
 }
 
+export const arrangeGraphNodes = (event: ScreenEvent): LogicNode[] => {
+  const trigger = event.nodes.find((node) => node.type === 'event')
+  if (!trigger) return event.nodes
+
+  const outgoing = new Map<string, LogicEdge[]>()
+  for (const edge of event.edges) outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
+
+  const depthById = new Map<string, number>([[trigger.id, 0]])
+  const queue = [trigger.id]
+  while (queue.length > 0) {
+    const currentId = queue.shift()!
+    const currentDepth = depthById.get(currentId) ?? 0
+    const nextEdges = [...(outgoing.get(currentId) ?? [])].sort((a, b) => {
+      const order: LogicEdgePort[] = ['next', 'true', 'false']
+      return order.indexOf(a.port) - order.indexOf(b.port)
+    })
+    for (const edge of nextEdges) {
+      if (!depthById.has(edge.to)) {
+        depthById.set(edge.to, currentDepth + 1)
+        queue.push(edge.to)
+      }
+    }
+  }
+
+  let orphanDepth = Math.max(1, ...depthById.values()) + 1
+  for (const node of event.nodes) {
+    if (!depthById.has(node.id)) {
+      depthById.set(node.id, orphanDepth)
+      orphanDepth += 1
+    }
+  }
+
+  const rowsByDepth = new Map<number, number>()
+  return event.nodes.map((node) => {
+    const depth = depthById.get(node.id) ?? 0
+    const row = rowsByDepth.get(depth) ?? 0
+    rowsByDepth.set(depth, row + 1)
+    return { ...node, x: 70 + depth * 300, y: 75 + row * 185 }
+  })
+}
+
 export const executeGraph = (
   event: ScreenEvent,
   initialVariables: Record<string, string>
