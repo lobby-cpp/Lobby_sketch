@@ -46,6 +46,13 @@ export interface AndroidScreenEvent {
   edges: Array<{ id: string; from: string; to: string; port: 'next' | 'true' | 'false' }>
 }
 
+export interface AndroidCustomEventDefinition {
+  id: string
+  name: string
+  description?: string
+  baseTrigger: string
+}
+
 export interface AndroidProjectModel {
   name: string
   packageName: string
@@ -56,6 +63,7 @@ export interface AndroidProjectModel {
     events?: AndroidScreenEvent[]
   }>
   variables?: Record<string, string>
+  customEvents?: AndroidCustomEventDefinition[]
 }
 
 export interface GeneratedAndroidFile {
@@ -202,8 +210,7 @@ ${children}
         ${sizeAttrs}
         android:text="${text}"
         android:textColor="${textColor}"
-        android:backgroundTint="${background}"
-        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${backgroundTintAttr}${backgroundAttr}${viewExtra} />`
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${component.cornerRadius && component.cornerRadius > 0 ? backgroundAttr : backgroundTintAttr}${viewExtra} />`
     }
 
     if (component.kind === 'input') {
@@ -212,8 +219,7 @@ ${children}
         ${sizeAttrs}
         android:hint="${xmlEscape(component.hint || 'Enter text...')}"
         android:textColor="${textColor}"
-        android:backgroundTint="${background}"
-        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${backgroundTintAttr}${backgroundAttr}${viewExtra} />`
+        android:textSize="${Math.max(8, Math.min(32, component.fontSize ?? 14))}sp"${component.cornerRadius && component.cornerRadius > 0 ? backgroundAttr : backgroundTintAttr}${viewExtra} />`
     }
 
     if (component.kind === 'switch') {
@@ -281,7 +287,8 @@ const activitySource = (
   packageName: string,
   className: string,
   screen: AndroidProjectModel['screens'][number],
-  classNamesByScreenId: Map<string, string>
+  classNamesByScreenId: Map<string, string>,
+  customEvents: AndroidCustomEventDefinition[]
 ): string => {
   const components = screen.components ?? []
   const componentIds = makeComponentIds(components)
@@ -307,9 +314,12 @@ const activitySource = (
   }
 
   for (const event of events) {
-    const trigger = event.trigger ?? 'onClick'
+    const customDefinition = event.trigger?.startsWith('custom:')
+      ? customEvents.find((definition) => 'custom:' + definition.id === event.trigger)
+      : undefined
+    const trigger = customDefinition?.baseTrigger ?? event.trigger ?? 'onClick'
     const methodName = 'runEvent_' + safeResourceName(event.id)
-    eventMethods.push(buildEventMethod(event, methodName, classNamesByScreenId, className, componentIds))
+    eventMethods.push(buildReadableEventMethod(event, methodName, classNamesByScreenId, className, componentIds))
 
     if (!event.componentId) {
       lifecycleCalls.set(trigger, [...(lifecycleCalls.get(trigger) ?? []), methodName])
@@ -391,7 +401,18 @@ const activitySource = (
     'import android.text.Editable;',
     'import android.text.TextWatcher;',
     'import android.view.View;',
-    'import android.widget.*;',
+    'import android.widget.AdapterView;',
+    'import android.widget.ArrayAdapter;',
+    'import android.widget.Button;',
+    'import android.widget.CompoundButton;',
+    'import android.widget.EditText;',
+    'import android.widget.Spinner;',
+    'import android.widget.TextView;',
+    'import android.widget.Toast;',
+    'import android.widget.SeekBar;',
+    'import android.widget.ProgressBar;',
+    'import android.widget.CheckBox;',
+    'import android.widget.RadioButton;',
     '',
     'public class ' + className + ' extends Activity {',
     '    @Override',
@@ -488,7 +509,7 @@ const buildEventMethod = (
       }
       lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
     } else if (node.type === 'condition') {
-      const variable = 'AppState.variables.getOrDefault(' + javaString(node.conditionVariable ?? '') + ', "")'
+      const variable = 'AppState.getVariable(' + javaString(node.conditionVariable ?? '') + ')'
       const comparison = javaString(node.conditionValue ?? '')
       let predicate = comparison + '.equals(' + variable + ')'
       if (node.conditionOperator === 'not-equals') predicate = '!' + predicate
@@ -524,6 +545,122 @@ const buildEventMethod = (
     '        if (__steps >= 200) Toast.makeText(this, "Logic stopped after 200 steps.", Toast.LENGTH_SHORT).show();',
     '    }'
   ].join('\n')
+}
+
+const buildReadableEventMethod = (
+  event: AndroidScreenEvent,
+  methodName: string,
+  classNamesByScreenId: Map<string, string>,
+  currentClassName: string,
+  componentIds: Map<string, string>
+): string => {
+  const outgoing = new Map<string, AndroidScreenEvent['edges']>()
+  for (const edge of event.edges ?? []) outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
+  const nodes = new Map(event.nodes.map((node) => [node.id, node]))
+  const targetFor = (nodeId: string, port: 'next' | 'true' | 'false') =>
+    outgoing.get(nodeId)?.find((edge) => edge.port === port)?.to ?? null
+  const startId = event.nodes.find((node) => node.type === 'event')?.id
+  if (!startId) return buildEventMethod(event, methodName, classNamesByScreenId, currentClassName, componentIds)
+
+  const visiting = new Set<string>()
+  const visited = new Set<string>()
+  const hasCycle = (nodeId: string): boolean => {
+    if (visiting.has(nodeId)) return true
+    if (visited.has(nodeId)) return false
+    const node = nodes.get(nodeId)
+    if (!node) return false
+    visiting.add(nodeId)
+    const targets = node.type === 'condition'
+      ? [targetFor(nodeId, 'true'), targetFor(nodeId, 'false')]
+      : [targetFor(nodeId, 'next')]
+    for (const target of targets) {
+      if (target && hasCycle(target)) return true
+    }
+    visiting.delete(nodeId)
+    visited.add(nodeId)
+    return false
+  }
+  if (hasCycle(startId)) return buildEventMethod(event, methodName, classNamesByScreenId, currentClassName, componentIds)
+
+  const indent = (level: number) => '    '.repeat(level)
+  const emitChain = (nodeId: string | null, level: number, path: Set<string>): string[] => {
+    if (!nodeId || path.has(nodeId)) return []
+    const node = nodes.get(nodeId)
+    if (!node) return []
+    const nextPath = new Set(path).add(nodeId)
+    if (node.type === 'event') return emitChain(targetFor(node.id, 'next'), level, nextPath)
+
+    const lines: string[] = []
+    const pad = indent(level)
+    const localId = safeResourceName(node.id)
+    const componentId = componentIds.get(node.targetComponentId ?? '')
+    if (node.type === 'message') {
+      lines.push(pad + 'Toast.makeText(this, ' + javaString(node.message || 'Button clicked!') + ', Toast.LENGTH_SHORT).show();')
+    } else if (node.type === 'set-variable') {
+      const variableName = (node.variableName ?? '').trim()
+      if (variableName) lines.push(pad + 'AppState.variables.put(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
+    } else if (node.type === 'set-text' && componentId) {
+      lines.push(pad + 'View target_' + localId + ' = findViewById(R.id.' + componentId + ');')
+      lines.push(pad + 'if (target_' + localId + ' instanceof TextView) {')
+      lines.push(pad + '    ((TextView) target_' + localId + ').setText(' + javaString(node.value ?? '') + ');')
+      lines.push(pad + '}')
+    } else if (node.type === 'get-text' && componentId) {
+      const variableName = (node.variableName ?? '').trim()
+      if (variableName) {
+        lines.push(pad + 'View source_' + localId + ' = findViewById(R.id.' + componentId + ');')
+        lines.push(pad + 'if (source_' + localId + ' instanceof TextView) {')
+        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', ((TextView) source_' + localId + ').getText().toString());')
+        lines.push(pad + '} else if (source_' + localId + ' instanceof SeekBar) {')
+        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((SeekBar) source_' + localId + ').getProgress()));')
+        lines.push(pad + '} else if (source_' + localId + ' instanceof Spinner) {')
+        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((Spinner) source_' + localId + ').getSelectedItem()));')
+        lines.push(pad + '} else if (source_' + localId + ' instanceof CompoundButton) {')
+        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) source_' + localId + ').isChecked()));')
+        lines.push(pad + '}')
+      }
+    } else if ((node.type === 'set-visibility' || node.type === 'set-enabled') && componentId) {
+      lines.push(pad + 'View target_' + localId + ' = findViewById(R.id.' + componentId + ');')
+      if (node.type === 'set-visibility') {
+        lines.push(pad + 'if (target_' + localId + ' != null) {')
+        lines.push(pad + '    target_' + localId + '.setVisibility(' + (node.value === 'gone' ? 'View.GONE' : node.value === 'invisible' ? 'View.INVISIBLE' : 'View.VISIBLE') + ');')
+        lines.push(pad + '}')
+      } else {
+        lines.push(pad + 'if (target_' + localId + ' != null) {')
+        lines.push(pad + '    target_' + localId + '.setEnabled(' + (node.value !== 'false') + ');')
+        lines.push(pad + '}')
+      }
+    } else if (node.type === 'condition') {
+      const variable = 'AppState.getVariable(' + javaString(node.conditionVariable ?? '') + ')'
+      const comparison = javaString(node.conditionValue ?? '')
+      let predicate = comparison + '.equals(' + variable + ')'
+      if (node.conditionOperator === 'not-equals') predicate = '!' + predicate
+      if (node.conditionOperator === 'contains') predicate = variable + '.contains(' + comparison + ')'
+      if (node.conditionOperator === 'is-empty') predicate = variable + '.trim().isEmpty()'
+      if (node.conditionOperator === 'not-empty') predicate = '!' + variable + '.trim().isEmpty()'
+      lines.push(pad + 'if (' + predicate + ') {')
+      lines.push(...emitChain(targetFor(node.id, 'true'), level + 1, nextPath))
+      lines.push(pad + '} else {')
+      lines.push(...emitChain(targetFor(node.id, 'false'), level + 1, nextPath))
+      lines.push(pad + '}')
+      return lines
+    } else if (node.type === 'navigate') {
+      const target = node.targetScreenId ? classNamesByScreenId.get(node.targetScreenId) : undefined
+      if (target) lines.push(pad + 'startActivity(new Intent(' + currentClassName + '.this, ' + target + '.class));')
+      else lines.push(pad + 'Toast.makeText(this, "Select a valid destination screen in LobbyDroid.", Toast.LENGTH_SHORT).show();')
+      lines.push(pad + 'return;')
+      return lines
+    }
+
+    lines.push(...emitChain(targetFor(node.id, 'next'), level, nextPath))
+    return lines
+  }
+
+  const body = emitChain(startId, 2, new Set())
+  return [
+    '    private void ' + methodName + '() {',
+    ...body,
+    '    }'
+  ].join('\\n')
 }
 
 const powershellSdkSetup = (): string => `param(
@@ -752,6 +889,11 @@ public final class AppState {
 ${initialVariableEntries}
     }
 
+    public static String getVariable(String name) {
+        String value = variables.get(name);
+        return value == null ? "" : value;
+    }
+
     private AppState() {
     }
 }
@@ -766,7 +908,7 @@ ${initialVariableEntries}
         add(`app/src/main/res/drawable/bg_${drawableId}.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n    <solid android:color="${validColor(component.background, '#FFFFFF')}" />\n    <corners android:radius="${Math.max(0, component.cornerRadius ?? 0)}dp" />\n</shape>\n`)
       }
     }
-    add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId))
+    add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId, project.customEvents ?? []))
     add(`app/src/main/res/layout/activity_${safeResourceName(screen.id)}.xml`, buildLayoutXml(screen))
   }
 
