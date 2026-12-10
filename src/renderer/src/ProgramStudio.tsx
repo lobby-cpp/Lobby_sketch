@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowDown, ArrowUp, Blocks, Braces, ChevronRight, Component as ComponentIcon,
-  FileCode2, Layers3, Plus, Save, Trash2, Workflow, X
+  FileCode2, Layers3, Plus, Save, Trash2, Upload, Workflow, X
 } from 'lucide-react'
 import {
   compileBlockWorkspace, compileEventTemplate, createBlockInstance, parseBlockSpec,
@@ -12,6 +12,7 @@ import {
   type EventOwnerKind, type EventInstance, type ProgrammingProjectModel
 } from './logic/programmingModel'
 import './programmingStudio.css'
+import { importSketchwareCatalog } from './logic/sketchwareCatalog'
 
 type StudioSection = 'palettes' | 'blocks' | 'components' | 'events' | 'collections' | 'workspace'
 
@@ -512,6 +513,51 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       return { ...current, blocks }
     })
   }
+  const importCatalogFiles = async (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? [])
+    if (!files.length) return
+    try {
+      const parsed = await Promise.all(files.map(async (file) => ({
+        name: file.name.toLowerCase(),
+        value: JSON.parse(await file.text()) as unknown
+      })))
+      const findFile = (name: string, predicate: (value: unknown) => boolean) =>
+        parsed.find((item) => item.name === name)?.value ?? parsed.find((item) => predicate(item.value))?.value
+      const blockData = findFile('block.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'palette' in row && 'spec' in row && 'code' in row))
+      const paletteData = findFile('palette.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'color' in row && 'name' in row) && !('spec' in (value[0] ?? {})))
+      const componentData = findFile('component.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'buildClass' in row && 'typeName' in row))
+      const eventData = findFile('events.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'headerSpec' in row && 'listener' in row))
+      const listenerData = findFile('listeners.json', (value) => Array.isArray(value) && value.some((row) => row && typeof row === 'object' && 'code' in row && 's' in row && 'name' in row))
+      const imported = importSketchwareCatalog({
+        blocks: blockData,
+        palettes: paletteData,
+        components: componentData,
+        events: eventData,
+        listeners: listenerData
+      }, model)
+      const next: ProgrammingProjectModel = {
+        ...model,
+        palettes: imported.palettes,
+        blockDefinitions: imported.blockDefinitions,
+        componentDefinitions: imported.componentDefinitions,
+        eventGroups: imported.eventGroups,
+        eventDefinitions: imported.eventDefinitions,
+        listenerTemplates: imported.listenerTemplates
+      }
+      commit(next)
+      setSelectedPaletteId(imported.palettes[0]?.id ?? '')
+      setSelectedBlockId(imported.blockDefinitions[0]?.id ?? '')
+      setSelectedGroupId(imported.eventGroups[0]?.id ?? '')
+      setSelectedEventDefinitionId(imported.eventDefinitions[0]?.id ?? '')
+      setNotice('Imported ' + imported.palettes.length + ' palettes, ' + imported.blockDefinitions.length + ' blocks, ' +
+        imported.componentDefinitions.length + ' components, ' + imported.eventDefinitions.length + ' events and ' +
+        imported.listenerTemplates.length + ' listener templates.' +
+        (imported.warnings.length ? ' ' + imported.warnings.length + ' blocks were skipped due to missing palettes.' : ''))
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not import the Sketchware JSON files.')
+    }
+  }
+
   const deleteEventInstance = (id: string) => {
     updateActivity((current) => ({ ...current, eventInstances: current.eventInstances.filter((item) => item.id !== id) }))
     if (workspaceEventId === id) setWorkspaceEventId(eventInstances.find((item) => item.id !== id)?.id ?? '')
@@ -578,7 +624,10 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     <section className="program-studio page-enter">
       <div className="ps-heading">
         <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Programming Studio</h2><p>Manage palettes, typed blocks, Android components, event groups and reusable project collections.</p></div>
-        <div className="ps-heading-meta"><span>{model.palettes.length} palettes</span><span>{model.blockDefinitions.length} blocks</span><span>{model.componentDefinitions.length} components</span></div>
+        <div className="ps-heading-actions">
+          <div className="ps-heading-meta"><span>{model.palettes.length} palettes</span><span>{model.blockDefinitions.length} blocks</span><span>{model.componentDefinitions.length} components</span></div>
+          <label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label>
+        </div>
       </div>
       <nav className="ps-tabs">{tabs.map((tab) => <button key={tab.id} className={section === tab.id ? 'active' : ''} onClick={() => setSection(tab.id)}>{tab.icon}{tab.label}</button>)}</nav>
       {notice && <div className="ps-notice">{notice}<button onClick={() => setNotice('')}><X size={13} /></button></div>}
