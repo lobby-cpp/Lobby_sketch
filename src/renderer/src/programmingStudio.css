@@ -125,3 +125,12 @@
 .ps-procedure-body{margin-top:18px;padding-top:14px;border-top:1px solid #30313d}
 .ps-procedure-add{display:flex;gap:7px;margin:10px 0}
 .ps-procedure-add select{height:32px;min-width:0;flex:1;border:1px solid #393a48;border-radius:5px;background:#12131a;color:#dddbe6;padding:0 7px;font-size:8px}
+
+.ps-check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;padding:8px;border:1px solid #30313d;border-radius:6px;background:#1b1c25;max-height:150px;overflow:auto}
+.ps-check-grid label{display:flex;align-items:center;gap:7px;min-width:0;color:#a9a7b7;font-size:8px;padding:3px}
+.ps-check-grid input,.ps-input-only input{accent-color:#967bef}
+.ps-check-grid span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-input-only{display:flex;align-items:center;justify-content:center;gap:4px;color:#9895a6;font-size:7px;white-space:nowrap}
+.ps-instance-row{grid-template-columns:minmax(0,1fr) auto 25px;align-items:center}
+.ps-instance-row input{min-width:0;height:27px;border:1px solid #393a48;border-radius:5px;background:#13141b;color:#dddbe6;padding:0 7px;font-size:8px}
+.ps-instance-row button{border:1px solid #47343c;border-radius:4px;background:#261c24;color:#c9939e;padding:4px;display:grid;place-items:center}
