@@ -336,7 +336,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
     }
     const customPaletteId = model.palettes.find((item) => item.id === 'custom-collections')?.id ?? 'custom-collections'
     const callInputs = parameters.map((item) => ({
-      id: item.id, name: item.name, label: item.name, kind: 'value' as const, dataType: item.dataType, required: false, defaultValue: item.defaultValue
+      id: item.id, name: item.name, label: item.name, kind: 'value' as const, dataType: item.dataType, required: false
     }))
     const callBlock: BlockDefinition = {
       id: 'call-' + id,
