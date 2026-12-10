@@ -191,22 +191,54 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     const backgroundTintAttr = !component.cornerRadius && hasBackground ? ` android:backgroundTint="${background}"` : ''
     const sizeAttrs = `android:layout_width="${width}"\n        android:layout_height="${height}"${layoutExtra}`
 
-    if (component.kind === 'container' || component.kind === 'row' || component.kind === 'column') {
+    if (['container', 'row', 'column', 'radioGroup'].includes(component.kind)) {
       const orientation = component.kind === 'row' ? 'horizontal' : 'vertical'
       const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
-      return `    <LinearLayout
+      const tag = component.kind === 'radioGroup' ? 'RadioGroup' : 'LinearLayout'
+      return `    <${tag}\n        android:id="@+id/${id}"\n        ${sizeAttrs}\n        android:orientation="${orientation}"${viewExtra}${backgroundAttr}>\n${children}\n    </${tag}>`
+    }
+
+    if (['scrollView', 'horizontalScroll', 'swipeRefresh'].includes(component.kind)) {
+      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
+      const tag = component.kind === 'scrollView' ? 'ScrollView'
+        : component.kind === 'horizontalScroll' ? 'HorizontalScrollView'
+          : 'androidx.swiperefreshlayout.widget.SwipeRefreshLayout'
+      const orientation = component.kind === 'horizontalScroll' ? 'horizontal' : 'vertical'
+      return `    <${tag}\n        android:id="@+id/${id}"\n        ${sizeAttrs}${viewExtra}${backgroundAttr}>\n        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="${orientation}">\n${children}\n        </LinearLayout>\n    </${tag}>`
+    }
+
+    if (component.kind === 'frame' || component.kind === 'materialCard') {
+      const children = (byParent.get(component.id) ?? []).map((child) => render(child, nextStack)).join('\n')
+      const tag = component.kind === 'frame' ? 'FrameLayout' : 'com.google.android.material.card.MaterialCardView'
+      return `    <${tag} android:id="@+id/${id}" ${sizeAttrs}${viewExtra}${backgroundAttr}>\n        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">\n${children}\n        </LinearLayout>\n    </${tag}>`
+    }
+
+    if (component.kind === 'materialButton') {
+      return `    <com.google.android.material.button.MaterialButton
         android:id="@+id/${id}"
         ${sizeAttrs}
-        android:orientation="${orientation}"${viewExtra}${backgroundAttr}>
-${children}
-    </LinearLayout>`
+        android:text="${text}"
+        android:textColor="${textColor}"${backgroundTintAttr}${viewExtra} />`
     }
+
+    if (component.kind === 'datePicker') return `    <DatePicker android:id="@+id/${id}" ${sizeAttrs} android:calendarViewShown="false"${viewExtra} />`
+    if (component.kind === 'timePicker') return `    <TimePicker android:id="@+id/${id}" ${sizeAttrs} android:timePickerMode="spinner"${viewExtra} />`
+    if (component.kind === 'calendar') return `    <CalendarView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'rating') return `    <RatingBar android:id="@+id/${id}" ${sizeAttrs} android:numStars="5" android:stepSize="0.5" android:rating="${Math.max(0, Math.min(5, component.progress ?? 3))}"${viewExtra} />`
+    if (component.kind === 'autoComplete') return `    <AutoCompleteTextView android:id="@+id/${id}" ${sizeAttrs} android:hint="${xmlEscape(component.hint || 'Start typing...')}" android:textColor="${textColor}"${backgroundAttr}${viewExtra} />`
+    if (component.kind === 'webView') return `    <WebView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'videoView') return `    <VideoView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'listView') return `    <ListView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'gridView') return `    <GridView android:id="@+id/${id}" ${sizeAttrs} android:numColumns="2"${viewExtra} />`
+    if (component.kind === 'recyclerView') return `    <androidx.recyclerview.widget.RecyclerView android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
+    if (component.kind === 'textClock') return `    <TextClock android:id="@+id/${id}" ${sizeAttrs} android:textSize="${Math.max(8, Math.min(40, component.fontSize ?? 18))}sp" android:textColor="${textColor}"${viewExtra} />`
+    if (component.kind === 'tabLayout') return `    <com.google.android.material.tabs.TabLayout android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
 
     if (component.kind === 'spacer') {
       return `    <View android:id="@+id/${id}" ${sizeAttrs}${viewExtra} />`
     }
 
-    if (component.kind === 'button') {
+    if (component.kind === 'button' || component.kind === 'materialButton') {
       return `    <Button
         android:id="@+id/${id}"
         ${sizeAttrs}
