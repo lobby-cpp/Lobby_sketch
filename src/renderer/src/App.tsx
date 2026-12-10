@@ -14,8 +14,11 @@ import {
 type View = 'overview' | 'designer' | 'logic' | 'code' | 'sdk'
 type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer' | 'checkbox' | 'radio' | 'progress' | 'seekbar' | 'spinner'
 
+interface ComponentInsets { top: number; right: number; bottom: number; left: number }
+
 interface ScreenComponent {
   id: string
+  androidId?: string
   kind: ComponentKind
   text: string
   hint: string
@@ -24,6 +27,16 @@ interface ScreenComponent {
   background: string
   align: 'left' | 'center' | 'right'
   width: string
+  height?: string
+  padding?: ComponentInsets
+  margin?: ComponentInsets
+  weight?: number
+  visibility?: 'visible' | 'invisible' | 'gone'
+  enabled?: boolean
+  alpha?: number
+  elevation?: number
+  cornerRadius?: number
+  rotation?: number
   parentId: string | null
   onClickAction?: 'none' | 'navigate' | 'message'
   targetScreenId?: string
@@ -44,6 +57,13 @@ const initialScreenComponents: ScreenComponent[] = [
   { id: 'welcome-button', kind: 'button', text: 'Get started', hint: '', fontSize: 10, textColor: '#ffffff', background: '#795bd3', align: 'center', width: '100%', parentId: null }
 ]
 
+const makeInsets = (value: Partial<ComponentInsets> = {}, fallback = 0): ComponentInsets => ({
+  top: Number.isFinite(value.top) ? Math.max(0, Number(value.top)) : fallback,
+  right: Number.isFinite(value.right) ? Math.max(0, Number(value.right)) : fallback,
+  bottom: Number.isFinite(value.bottom) ? Math.max(0, Number(value.bottom)) : fallback,
+  left: Number.isFinite(value.left) ? Math.max(0, Number(value.left)) : fallback
+})
+
 const makeComponent = (kind: ComponentKind): ScreenComponent => {
   const defaults: Record<ComponentKind, Pick<ScreenComponent, 'text' | 'hint' | 'fontSize' | 'textColor' | 'background' | 'align' | 'width'>> = {
     text: { text: 'New text', hint: '', fontSize: 14, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
@@ -61,7 +81,9 @@ const makeComponent = (kind: ComponentKind): ScreenComponent => {
     seekbar: { text: 'Seek value', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'left', width: '100%' },
     spinner: { text: 'Choose an item', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' }
   }
-  return { id: kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), kind, ...defaults[kind], parentId: null, options: ['Option 1', 'Option 2', 'Option 3'], progress: 50 }
+  const id = kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7)
+  const layout = ['container', 'row', 'column'].includes(kind)
+  return { id, androidId: kind + '_' + Date.now().toString(36), kind, ...defaults[kind], width: '100%', height: 'wrap_content', padding: makeInsets({}, layout ? 10 : 0), margin: makeInsets(), weight: 0, visibility: 'visible', enabled: true, alpha: 1, elevation: 0, cornerRadius: 0, rotation: 0, parentId: null, options: ['Option 1', 'Option 2', 'Option 3'], progress: 50 }
 }
 
 interface ProjectScreen {
@@ -71,12 +93,20 @@ interface ProjectScreen {
   events: ScreenEvent[]
 }
 
+interface CustomWidgetDefinition {
+  id: string
+  name: string
+  description: string
+  components: ScreenComponent[]
+}
+
 interface LobbyProject {
   id: string
   name: string
   packageName: string
   screens: ProjectScreen[]
   variables: Record<string, string>
+  customWidgets?: CustomWidgetDefinition[]
   updatedAt: string
 }
 
@@ -90,7 +120,7 @@ const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random
 
 const normalizeComponents = (items: unknown): ScreenComponent[] => {
   if (!Array.isArray(items)) return []
-  return items.map((item: any) => ({ ...item, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '', options: Array.isArray(item.options) ? item.options : ['Option 1', 'Option 2', 'Option 3'], progress: Number.isFinite(item.progress) ? Math.max(0, Math.min(100, item.progress)) : 50 })) as ScreenComponent[]
+  return items.map((item: any) => ({ ...item, androidId: typeof item.androidId === 'string' && item.androidId.trim() ? item.androidId : String(item.id ?? item.kind ?? 'view').replace(/[^a-zA-Z0-9_]/g, '_'), width: typeof item.width === 'string' ? item.width : '100%', height: typeof item.height === 'string' ? item.height : 'wrap_content', padding: makeInsets(item.padding, ['container', 'row', 'column'].includes(item.kind) ? 10 : 0), margin: makeInsets(item.margin), weight: Number.isFinite(item.weight) ? Math.max(0, Number(item.weight)) : 0, visibility: ['visible', 'invisible', 'gone'].includes(item.visibility) ? item.visibility : 'visible', enabled: item.enabled !== false, alpha: Number.isFinite(item.alpha) ? Math.max(0, Math.min(1, Number(item.alpha))) : 1, elevation: Number.isFinite(item.elevation) ? Math.max(0, Number(item.elevation)) : 0, cornerRadius: Number.isFinite(item.cornerRadius) ? Math.max(0, Number(item.cornerRadius)) : 0, rotation: Number.isFinite(item.rotation) ? Number(item.rotation) : 0, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '', options: Array.isArray(item.options) ? item.options : ['Option 1', 'Option 2', 'Option 3'], progress: Number.isFinite(item.progress) ? Math.max(0, Math.min(100, item.progress)) : 50 })) as ScreenComponent[]
 }
 
 const makeProject = (name: string, components: ScreenComponent[] = []): LobbyProject => {
@@ -101,7 +131,8 @@ const makeProject = (name: string, components: ScreenComponent[] = []): LobbyPro
     packageName: 'com.example.' + slug,
     updatedAt: new Date().toISOString(),
     screens: [{ id: makeId('screen'), name: 'MainActivity', components, events: [] }],
-    variables: {}
+    variables: {},
+    customWidgets: []
   }
 }
 
@@ -116,6 +147,7 @@ const loadWorkspace = (): WorkspaceSnapshot => {
           .map((project: any) => ({
             ...project,
             variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
+            customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components) })) : [],
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
               .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components), events: normalizeEvents(screen.events) }))
