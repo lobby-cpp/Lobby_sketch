@@ -98,6 +98,7 @@ interface CustomWidgetDefinition {
   name: string
   description: string
   components: ScreenComponent[]
+  events: ScreenEvent[]
 }
 
 interface LobbyProject {
@@ -117,6 +118,16 @@ interface WorkspaceSnapshot {
 }
 
 const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+const safeComponentResourceId = (value: string) => {
+  const result = value.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '')
+  return /^[a-z]/.test(result) ? result : 'view_' + (result || 'component')
+}
+const previewDimension = (value: string | undefined, axis: 'width' | 'height') => {
+  if (!value || value === 'fit' || value === 'wrap_content') return axis === 'width' ? 'fit-content' : 'auto'
+  if (value === 'match_parent') return '100%'
+  if (/^\\d+(?:\\.\\d+)?dp$/.test(value)) return value.replace(/dp$/, 'px')
+  return value
+}
 
 const normalizeComponents = (items: unknown): ScreenComponent[] => {
   if (!Array.isArray(items)) return []
@@ -147,7 +158,7 @@ const loadWorkspace = (): WorkspaceSnapshot => {
           .map((project: any) => ({
             ...project,
             variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
-            customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components) })) : [],
+            customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
               .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components), events: normalizeEvents(screen.events) }))
@@ -391,6 +402,74 @@ function App() {
         events: updater(screen.events ?? [])
       }))
     })))
+  }
+
+  const saveSelectedAsCustomWidget = () => {
+    if (!selectedComponent || !activeProjectRecord) return
+    const fallbackName = selectedComponent.text?.trim() || selectedComponent.kind
+    const enteredName = window.prompt('Name this reusable widget', fallbackName)
+    const name = enteredName?.trim()
+    if (!name) return
+    const subtreeIds = new Set([selectedComponent.id, ...getDescendantIds(selectedComponent.id)])
+    const templateComponents = components
+      .filter((component) => subtreeIds.has(component.id))
+      .map((component) => ({ ...component, parentId: component.id === selectedComponent.id ? null : component.parentId }))
+    const templateEvents = (activeScreen?.events ?? []).filter((event) => Boolean(event.componentId && subtreeIds.has(event.componentId)))
+    const definition: CustomWidgetDefinition = {
+      id: makeId('widget'),
+      name,
+      description: selectedComponent.kind.toUpperCase() + ' reusable component tree',
+      components: templateComponents,
+      events: templateEvents
+    }
+    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
+      ...project,
+      customWidgets: [...(project.customWidgets ?? []), definition],
+      updatedAt: new Date().toISOString()
+    })))
+  }
+
+  const addCustomWidget = (definition: CustomWidgetDefinition) => {
+    if (!definition.components.length) return
+    const parentId = selectedComponent && ['container', 'row', 'column'].includes(selectedComponent.kind) ? selectedComponent.id : null
+    const componentIdMap = new Map(definition.components.map((component) => [component.id, makeId('component')]))
+    const instancePrefix = 'custom_' + Date.now().toString(36)
+    const clones = definition.components.map((component, index) => {
+      const id = componentIdMap.get(component.id)!
+      const mappedParent = component.parentId ? componentIdMap.get(component.parentId) : null
+      return {
+        ...component,
+        id,
+        androidId: instancePrefix + '_' + safeComponentResourceId(component.androidId || component.id) + '_' + (index + 1),
+        parentId: mappedParent ?? (component.parentId ? parentId : parentId),
+        padding: makeInsets(component.padding),
+        margin: makeInsets(component.margin)
+      }
+    })
+    const clonedEvents = (definition.events ?? []).map((event) => {
+      const nodeIdMap = new Map(event.nodes.map((node) => [node.id, makeId('node')]))
+      return {
+        ...event,
+        id: makeId('event'),
+        componentId: componentIdMap.get(event.componentId) ?? '',
+        nodes: event.nodes.map((node) => ({
+          ...node,
+          id: nodeIdMap.get(node.id)!,
+          targetComponentId: node.targetComponentId ? (componentIdMap.get(node.targetComponentId) ?? '') : ''
+        })),
+        edges: event.edges
+          .filter((edge) => nodeIdMap.has(edge.from) && nodeIdMap.has(edge.to))
+          .map((edge) => ({
+            ...edge,
+            id: makeId('edge'),
+            from: nodeIdMap.get(edge.from)!,
+            to: nodeIdMap.get(edge.to)!
+          }))
+      }
+    }).filter((event) => Boolean(event.componentId))
+    setComponents((items) => [...items, ...clones])
+    setSelectedComponentId(clones[0]?.id ?? null)
+    if (clonedEvents.length) updateScreenEvents((events) => [...events, ...clonedEvents])
   }
 
   const addLogicEvent = (trigger: LogicEventTrigger, componentId = '') => {
