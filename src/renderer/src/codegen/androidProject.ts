@@ -330,18 +330,18 @@ const activitySource = (
         const closeBrace = generatedTemplate.lastIndexOf('}')
         const body = (openBrace >= 0 && closeBrace > openBrace
           ? generatedTemplate.slice(openBrace + 1, closeBrace)
-          : generatedTemplate).split('\\n').filter((line) => !/^\\s*super\\.[A-Za-z_$][\\w$]*\\s*\\([^;]*\\);?\\s*$/.test(line)).join('\\n').trim()
-        if (body) componentBindings.push(...body.split('\\n').map((line) => '        ' + line))
+          : generatedTemplate).split('\n').filter((line) => !/^\s*super\.[A-Za-z_$][\w$]*\s*\([^;]*\);?\s*$/.test(line)).join('\n').trim()
+        if (body) componentBindings.push(...body.split('\n').map((line) => '        ' + line))
       } else if (looksLikeMethod && !lifecycleTrigger) {
-        programMethods.push(generatedTemplate.split('\\n').map((line) => '    ' + line).join('\\n'))
+        programMethods.push(generatedTemplate.split('\n').map((line) => '    ' + line).join('\n'))
       } else {
         const openBrace = generatedTemplate.indexOf('{')
         const closeBrace = generatedTemplate.lastIndexOf('}')
         const body = (openBrace >= 0 && closeBrace > openBrace
           ? generatedTemplate.slice(openBrace + 1, closeBrace)
-          : generatedTemplate).split('\\n').filter((line) => !/^\\s*super\\.[A-Za-z_$][\\w$]*\\s*\\([^;]*\\);?\\s*$/.test(line)).join('\\n').trim()
+          : generatedTemplate).split('\n').filter((line) => !/^\s*super\.[A-Za-z_$][\w$]*\s*\([^;]*\);?\s*$/.test(line)).join('\n').trim()
         const methodName = 'runStudioEvent_' + safeResourceName(instance.id)
-        programMethods.push('    private void ' + methodName + '() {\\n' + (body ? body.split('\\n').map((line) => '        ' + line).join('\\n') : '') + '\\n    }')
+        programMethods.push('    private void ' + methodName + '() {\n' + (body ? body.split('\n').map((line) => '        ' + line).join('\n') : '') + '\n    }')
         if (lifecycleTrigger) {
           lifecycleCalls.set(definition.name, [...(lifecycleCalls.get(definition.name) ?? []), methodName])
         }
