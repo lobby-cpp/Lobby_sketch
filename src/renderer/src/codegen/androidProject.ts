@@ -324,7 +324,7 @@ const activitySource = (
       const generatedTemplate = compileEventTemplate(definition, compiled.code)
       const trigger = definition.name.trim().toLowerCase()
       const lifecycleTrigger = ['oncreate', 'onstart', 'onrestart', 'onresume', 'onpause', 'onstop', 'ondestroy', 'onbackpressed', 'onlowmemory', 'onconfigurationchanged'].includes(trigger)
-      const looksLikeMethod = /(?:@Override|\\b(?:private|public|protected)\\s+(?:static\\s+)?[\\w$.<>\\[\\]]+\\s+[A-Za-z_$][\\w$]*\\s*\\()/m.test(generatedTemplate)
+      const looksLikeMethod = /(?:@Override|\b(?:private|public|protected)\s+(?:static\s+)?[\w$.<>\[\]]+\s+[A-Za-z_$][\w$]*\s*\()/m.test(generatedTemplate)
       if (looksLikeMethod && !lifecycleTrigger) {
         programMethods.push(generatedTemplate.split('\\n').map((line) => '    ' + line).join('\\n'))
       } else {
@@ -364,7 +364,7 @@ const activitySource = (
     const returnType = javaTypeFor(procedure.returnType)
     const bodyLines = compiled.code ? compiled.code.split('\n').map((line) => '        ' + line).join('\n') : ''
     let fallbackReturn = ''
-    if (procedure.returnType !== 'void' && !/\\breturn\\s+[^;]+;/.test(compiled.code)) {
+    if (procedure.returnType !== 'void' && !/\breturn\s+[^;]+;/.test(compiled.code)) {
       fallbackReturn = procedure.returnType === 'boolean' ? '        return false;'
         : procedure.returnType === 'number' ? '        return 0;'
         : procedure.returnType === 'string' ? '        return "";'
