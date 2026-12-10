@@ -29,6 +29,7 @@ interface ProgramStudioProps {
   activityName: string
   screenComponents: ScreenComponentRef[]
   onChange: (model: ProgrammingProjectModel) => void
+  onOpenGeneratedCode: () => void
 }
 
 const emptyBlock = (paletteId: string, color: string): BlockDefinition => ({
@@ -93,7 +94,7 @@ const fieldLabel = (label: string, value: string, onChange: (value: string) => v
     : <input value={value} onChange={(event) => onChange(event.target.value)} />}</label>
 )
 
-export default function ProgramStudio({ model, activityId, activityName, screenComponents, onChange }: ProgramStudioProps) {
+export default function ProgramStudio({ model, activityId, activityName, screenComponents, onChange, onOpenGeneratedCode }: ProgramStudioProps) {
   const [section, setSection] = useState<StudioSection>('workspace')
   const [selectedPaletteId, setSelectedPaletteId] = useState(model.palettes[0]?.id ?? '')
   const [workspacePaletteSearch, setWorkspacePaletteSearch] = useState('')
@@ -711,7 +712,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
         <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Programming Studio</h2><p>Manage palettes, typed blocks, Android components, event groups and reusable project collections.</p></div>
         <div className="ps-heading-actions">
           <div className="ps-heading-meta"><span>{model.palettes.length} palettes</span><span>{model.blockDefinitions.length} blocks</span><span>{model.componentDefinitions.length} components</span></div>
-          <label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label>
+          <div className="ps-heading-actions-row"><button className="ps-primary" onClick={onOpenGeneratedCode}><FileCode2 size={14}/> View generated Java</button><label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label></div>
         </div>
       </div>
       <nav className="ps-tabs">{tabs.map((tab) => <button key={tab.id} className={section === tab.id ? 'active' : ''} onClick={() => setSection(tab.id)}>{tab.icon}{tab.label}</button>)}</nav>
