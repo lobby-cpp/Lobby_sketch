@@ -410,7 +410,7 @@ if not exist "%GRADLE_HOME%\\bin\\gradle.bat" (
   echo Downloading Gradle %GRADLE_VERSION% for the first build...
   if not exist "%GRADLE_BASE%" mkdir "%GRADLE_BASE%"
   powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $zip=Join-Path $env:TEMP 'lobbydroid-gradle-${GRADLE_VERSION}.zip'; Invoke-WebRequest -UseBasicParsing 'https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip' -OutFile $zip; Expand-Archive -LiteralPath $zip -DestinationPath '%GRADLE_BASE%' -Force; Remove-Item $zip -Force"
-  if errorlevel 1 exit /b %errorlevel%
+  if errorlevel 1 exit /b 1
 )
 call "%GRADLE_HOME%\\bin\\gradle.bat" %*
 exit /b %errorlevel%
