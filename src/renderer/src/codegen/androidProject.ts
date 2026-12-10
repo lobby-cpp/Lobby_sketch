@@ -1171,10 +1171,18 @@ zipStorePath=wrapper/dists
   add('gradlew', gradlewUnix)
 
   const componentDependencySet = new Set<string>()
+  const requiredPermissionSet = new Set<string>()
+  const allWidgetKinds = new Set(screens.flatMap((screen) => (screen.components ?? []).map((component) => component.kind)))
   for (const activity of Object.values(project.programming?.activities ?? {})) {
     const requirements = resolveComponentRequirements(activity.componentInstances ?? [], project.programming?.componentDefinitions ?? [])
     requirements.dependencies.forEach((dependency) => componentDependencySet.add(dependency))
+    requirements.permissions.forEach((permission) => requiredPermissionSet.add(permission))
   }
+  if (allWidgetKinds.has('recyclerView')) componentDependencySet.add('androidx.recyclerview:recyclerview:1.4.0')
+  if (allWidgetKinds.has('swipeRefresh')) componentDependencySet.add('androidx.swiperefreshlayout:swiperefreshlayout:1.2.0')
+  if (['materialButton', 'materialCard', 'tabLayout'].some((kind) => allWidgetKinds.has(kind))) componentDependencySet.add('com.google.android.material:material:1.14.0')
+  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'webView' && /^https?:\\/\\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
+  if (screens.some((screen) => (screen.components ?? []).some((component) => component.kind === 'videoView' && /^https?:\\/\\//i.test(component.text.trim())))) requiredPermissionSet.add('android.permission.INTERNET')
   const generatedDependencies = new Set<string>([
     'androidx.appcompat:appcompat:1.8.0',
     ...componentDependencySet
@@ -1223,21 +1231,30 @@ ${componentDependencyLines}
       : `        <activity android:name=".${className}" android:exported="false" />`
   }).join('\n')
 
+  const usesPermissions = [...requiredPermissionSet].sort()
+    .map((permission) => '    <uses-permission android:name="' + xmlEscape(permission) + '" />')
+    .join('\\n')
+  const needsCleartextTraffic = screens.some((screen) => (screen.components ?? []).some((component) => /^http:\\/\\//i.test(component.text.trim())))
+  const appExtraAttributes = needsCleartextTraffic ? '\\n        android:usesCleartextTraffic="true"' : ''
+
   add('app/src/main/AndroidManifest.xml', `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+${usesPermissions}
     <application
         android:allowBackup="true"
         android:label="${xmlEscape(appName)}"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"${appExtraAttributes}>
 ${manifestActivities}
     </application>
 </manifest>
 `)
 
+  const usesMaterialTheme = ['materialButton', 'materialCard', 'tabLayout'].some((kind) => allWidgetKinds.has(kind))
+  const appThemeParent = usesMaterialTheme ? 'Theme.MaterialComponents.DayNight.NoActionBar' : 'Theme.AppCompat.Light.NoActionBar'
   add('app/src/main/res/values/styles.xml', `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar" />
+    <style name="AppTheme" parent="${appThemeParent}" />
 </resources>
 `)
 
