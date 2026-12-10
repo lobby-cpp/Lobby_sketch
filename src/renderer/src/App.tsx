@@ -1217,16 +1217,19 @@ function App() {
               <div className="graph-layout">
                 <aside className="graph-sidebar">
                   <div className="graph-panel-heading"><span>EVENTS</span><small>{activeScreen?.events?.length ?? 0}</small></div>
-                  {logicButtons.length === 0 ? <div className="graph-empty">Add a Button in Designer to create a click event.</div> : <>
-                    <label className="graph-field"><span>EVENT SOURCE</span><select value={logicButtons.some((item) => item.id === logicComponentId) ? logicComponentId : ''} onChange={(event) => { setLogicComponentId(event.target.value); setSelectedLogicNodeId(''); setConnectionPort('next') }}>
-                      <option value="">Choose a button</option>{logicButtons.map((button) => <option key={button.id} value={button.id}>{button.text || 'Button'}</option>)}
-                    </select></label>
-                    <button className="graph-create-event" onClick={addLogicEvent}><Plus size={14} /> {activeScreen?.events?.some((event) => event.componentId === logicComponentId) ? 'Open selected event' : 'Create button event'}</button>
-                    <div className="graph-event-list">{logicButtons.filter((button) => activeScreen?.events?.some((event) => event.componentId === button.id)).map((button) => {
-                      const event = activeScreen?.events?.find((item) => item.componentId === button.id)
-                      return <button key={button.id} className={logicComponentId === button.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicComponentId(button.id); const triggerId = event?.nodes.find((node) => node.type === 'event')?.id ?? ''; setSelectedLogicNodeId(triggerId); setSelectedLogicNodeIds(triggerId ? [triggerId] : []); setConnectionPort('next') }}><MousePointerClick size={13} /><span>{button.text || 'Button'}</span><small>{Math.max(0, (event?.nodes.length ?? 1) - 1)}</small></button>
-                    })}</div>
-                  </>}
+                  <label className="graph-field"><span>EVENT TYPE</span><select value={newEventTrigger} onChange={(event) => setNewEventTrigger(event.target.value as LogicEventTrigger)}>
+                    <optgroup label="Activity lifecycle">{lifecycleTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger]}</option>)}</optgroup>
+                    <optgroup label="Component events">{componentTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger]}</option>)}</optgroup>
+                  </select></label>
+                  {!isLifecycleTrigger(newEventTrigger) && <label className="graph-field"><span>COMPONENT</span><select value={newEventComponentId} onChange={(event) => setNewEventComponentId(event.target.value)}>
+                    <option value="">Choose a component</option>{components.filter((component) => newEventTrigger === 'onTextChanged' ? ['input', 'spinner', 'seekbar'].includes(component.kind) : newEventTrigger === 'onCheckedChanged' ? ['switch', 'checkbox', 'radio'].includes(component.kind) : true).map((component) => <option key={component.id} value={component.id}>{component.kind.toUpperCase()} · {component.text || component.id.slice(-5)}</option>)}
+                  </select></label>}
+                  <button className="graph-create-event" onClick={() => addLogicEvent(newEventTrigger, newEventComponentId)}><Plus size={14} /> Create / open event</button>
+                  <div className="graph-event-list">{(activeScreen?.events ?? []).map((event) => {
+                    const source = components.find((component) => component.id === event.componentId)
+                    const title = isLifecycleTrigger(event.trigger) ? 'Activity' : source?.text || source?.kind || 'Missing component'
+                    return <button key={event.id} className={logicEventId === event.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicEventId(event.id); const triggerId = event.nodes.find((node) => node.type === 'event')?.id ?? ''; setSelectedLogicNodeId(triggerId); setSelectedLogicNodeIds(triggerId ? [triggerId] : []); setConnectionPort('next') }}><Zap size={13} /><span>{logicTriggerLabels[event.trigger]} · {title}</span><small>{Math.max(0, event.nodes.length - 1)}</small></button>
+                  })}</div>
                   <div className="graph-palette">
                     <div className="graph-panel-heading"><span>NODE PALETTE</span><small>ADD TO CANVAS</small></div>
                     {logicNodeRegistry.filter((definition) => definition.category !== 'trigger').map((definition) => <button key={definition.type} onClick={() => addLogicNode(definition.type as Exclude<LogicNodeType, 'event'>)} disabled={!selectedLogicEvent}><span className={'graph-palette-icon ' + definition.type}>{definition.type === 'message' ? <Zap size={13} /> : definition.type === 'navigate' ? <ArrowLeft size={13} /> : definition.type === 'set-variable' ? <Braces size={13} /> : <Workflow size={13} />}</span><span><strong>{definition.label}</strong><small>{definition.description}</small></span><Plus size={13} /></button>)}
@@ -1269,11 +1272,12 @@ function App() {
                         </div>
                         {node.type !== 'event' && <button className="graph-input-port" title="Connect incoming wire" onMouseUp={(event) => completeGraphConnection(event, node)} />}
                         <div className="graph-node-body">
-                          {node.type === 'event' && <><strong>{logicButtons.find((button) => button.id === logicComponentId)?.text || 'Button'}</strong><span>Starts this event flow</span></>}
+                          {node.type === 'event' && <><strong>{selectedLogicEvent ? logicTriggerLabels[selectedLogicEvent.trigger] : 'Event Trigger'}</strong><span>{isLifecycleTrigger(selectedLogicEvent?.trigger ?? 'onCreate') ? 'Activity lifecycle callback' : components.find((component) => component.id === selectedLogicEvent?.componentId)?.text || 'Component event'}</span></>}
                           {node.type === 'message' && <><span>Show preview notice</span><strong>{node.message || 'Hello there!'}</strong></>}
                           {node.type === 'navigate' && <><span>Open screen</span><strong>{activeProjectRecord?.screens.find((screen) => screen.id === node.targetScreenId)?.name || 'Choose destination'}</strong></>}
                           {node.type === 'set-variable' && <><span>Variable</span><strong>{node.variableName} = {node.value}</strong></>}
                           {node.type === 'condition' && <><span>Check variable</span><strong>{node.conditionVariable} {node.conditionOperator.replace('-', ' ')} {['is-empty', 'not-empty'].includes(node.conditionOperator) ? '' : node.conditionValue}</strong><small>TRUE / FALSE outputs</small></>}
+                          {['set-text', 'get-text', 'set-visibility', 'set-enabled'].includes(node.type) && <><span>{node.type.replace('-', ' ').toUpperCase()}</span><strong>{components.find((component) => component.id === node.targetComponentId)?.text || 'Choose component'} · {node.value}</strong></>}
                         </div>
                         <div className={'graph-node-ports ' + (node.type === 'condition' ? 'branches' : '')}>
                           {(logicNodeRegistry.find((definition) => definition.type === node.type)?.outputs ?? []).map((port) => <button key={port} className={'graph-output-port ' + port} title={'Drag to connect ' + port.toUpperCase()} onMouseDown={(event) => startGraphConnection(event, node, port)}>{port === 'next' ? 'OUTPUT' : port.toUpperCase()}</button>)}
