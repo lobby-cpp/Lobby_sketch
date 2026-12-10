@@ -340,7 +340,8 @@ const event = (
   spec: string,
   codeTemplate: string,
   parameters: EventParameterDefinition[] = [],
-  imports: string[] = []
+  imports: string[] = [],
+  dependencies: string[] = []
 ): EventDefinition => ({
   id,
   groupId: 'android-events-widget',
@@ -352,6 +353,7 @@ const event = (
   spec,
   codeTemplate,
   imports,
+  dependencies,
   builtIn: true
 })
 
@@ -371,6 +373,6 @@ export const androidExtraEvents: EventDefinition[] = [
   event('android-rating-on-change', 'onRatingChanged', 'Called when a RatingBar rating changes.', '### on rating changed', '((android.widget.RatingBar) {{owner}}).setOnRatingBarChangeListener(new android.widget.RatingBar.OnRatingBarChangeListener() {\n    @Override\n    public void onRatingChanged(android.widget.RatingBar ratingBar, float rating, boolean fromUser) {\n%s\n    }\n});', [{ id: 'rating', name: 'rating', dataType: 'number' }, { id: 'fromUser', name: 'fromUser', dataType: 'boolean' }]),
   event('android-calendar-on-date-change', 'onDateChanged', 'Called when the selected date changes in CalendarView.', '### on date changed', '((android.widget.CalendarView) {{owner}}).setOnDateChangeListener(new android.widget.CalendarView.OnDateChangeListener() {\n    @Override\n    public void onSelectedDayChange(android.widget.CalendarView view, int year, int month, int dayOfMonth) {\n%s\n    }\n});', [{ id: 'year', name: 'year', dataType: 'number' }, { id: 'month', name: 'month', dataType: 'number' }, { id: 'dayOfMonth', name: 'dayOfMonth', dataType: 'number' }]),
   event('android-timepicker-on-time-change', 'onTimeChanged', 'Called when the selected time changes in TimePicker.', '### on time changed', '((android.widget.TimePicker) {{owner}}).setOnTimeChangedListener(new android.widget.TimePicker.OnTimeChangedListener() {\n    @Override\n    public void onTimeChanged(android.widget.TimePicker view, int hourOfDay, int minute) {\n%s\n    }\n});', [{ id: 'hourOfDay', name: 'hourOfDay', dataType: 'number' }, { id: 'minute', name: 'minute', dataType: 'number' }]),
-  event('android-swipe-refresh-on-refresh', 'onRefresh', 'Called when the user performs a swipe-to-refresh gesture.', '### on refresh', '((androidx.swiperefreshlayout.widget.SwipeRefreshLayout) {{owner}}).setOnRefreshListener(new androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener() {\n    @Override\n    public void onRefresh() {\n%s\n        ((androidx.swiperefreshlayout.widget.SwipeRefreshLayout) {{owner}}).setRefreshing(false);\n    }\n});', [], ['androidx.swiperefreshlayout:swiperefreshlayout:1.2.0']),
-  event('android-tablayout-on-selected', 'onTabSelected', 'Called when a Material TabLayout tab becomes selected.', '### on tab selected', '((com.google.android.material.tabs.TabLayout) {{owner}}).addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {\n    @Override\n    public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {\n%s\n    }\n    @Override\n    public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) { }\n    @Override\n    public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) { }\n});', [{ id: 'position', name: 'position', dataType: 'number' }], ['com.google.android.material:material:1.14.0'])
+  event('android-swipe-refresh-on-refresh', 'onRefresh', 'Called when the user performs a swipe-to-refresh gesture.', '### on refresh', '((androidx.swiperefreshlayout.widget.SwipeRefreshLayout) {{owner}}).setOnRefreshListener(new androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener() {\n    @Override\n    public void onRefresh() {\n%s\n        ((androidx.swiperefreshlayout.widget.SwipeRefreshLayout) {{owner}}).setRefreshing(false);\n    }\n});', [], [], ['androidx.swiperefreshlayout:swiperefreshlayout:1.2.0']),
+  event('android-tablayout-on-selected', 'onTabSelected', 'Called when a Material TabLayout tab becomes selected.', '### on tab selected', '((com.google.android.material.tabs.TabLayout) {{owner}}).addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {\n    @Override\n    public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {\n%s\n    }\n    @Override\n    public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) { }\n    @Override\n    public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) { }\n});', [{ id: 'position', name: 'position', dataType: 'number' }], [], ['com.google.android.material:material:1.14.0'])
 ]
