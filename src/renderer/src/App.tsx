@@ -397,7 +397,7 @@ function App() {
     const preferred = generatedProjectFiles.find((file) => file.path.endsWith('/' + activityName + '.java'))
       ?? generatedProjectFiles.find((file) => file.path.startsWith('app/src/main/java/') && /Activity\\.java$/.test(file.path))
       ?? generatedProjectFiles.find((file) => file.path.startsWith('app/src/main/java/') && file.path.endsWith('.java'))
-    if (preferred && !activeGeneratedFile?.path.endsWith('.java')) setSelectedGeneratedFile(preferred.path)
+    if (preferred && preferred.path !== activeGeneratedFile?.path) setSelectedGeneratedFile(preferred.path)
   }, [view, activeProjectId, activeScreenId, generatedProjectFiles, activeGeneratedFile?.path])
 
   useEffect(() => {
