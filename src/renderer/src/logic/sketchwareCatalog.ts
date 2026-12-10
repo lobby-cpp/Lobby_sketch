@@ -128,7 +128,7 @@ export const importSketchwareCatalog = (
   }))
   const paletteByOriginalIndex = new Map(palettes.map((item, index) => [String(index), item.id]))
   const componentRows = records(source.components)
-  const components: ComponentDefinition[] = componentRows.map((item, index) => ({
+  const importedComponents: ComponentDefinition[] = componentRows.map((item, index) => ({
     id: 'sketchware-component-' + safeId(str(item.name, 'component-' + index)) + '-' + index,
     name: str(item.name, 'Component ' + (index + 1)),
     componentId: Number(item.id) || index + 1,
@@ -150,6 +150,7 @@ export const importSketchwareCatalog = (
     eventDefinitionIds: [],
     builtIn: true
   }))
+  const components: ComponentDefinition[] = source.components === undefined ? current.componentDefinitions : importedComponents
   const componentByType = new Map<string, ComponentDefinition>()
   for (const component of components) {
     for (const key of [component.name, component.typeName, component.variableTypeName, component.buildClass]) {
@@ -211,8 +212,9 @@ export const importSketchwareCatalog = (
     const listener = str(item.listener, str(item.var, 'Custom'))
     const variable = str(item.var, listener)
     const component = componentByType.get(listener.toLowerCase()) ?? componentByType.get(variable.toLowerCase())
-    const knownActivity = ['activity', 'android.app.activity'].includes(listener.toLowerCase())
-    const ownerKind: EventOwnerKind = knownActivity ? 'activity' : component ? 'component' : listener.toLowerCase().includes('view') || listener.toLowerCase().includes('scroll') ? 'widget' : 'custom'
+    const knownActivity = !listener || ['activity', 'android.app.activity', 'actionbar'].includes(listener.toLowerCase())
+    const knownWidget = ['view', 'scroll', 'touch', 'clickable', 'actionbar'].some((part) => listener.toLowerCase().includes(part))
+    const ownerKind: EventOwnerKind = knownActivity ? 'activity' : knownWidget ? 'widget' : component || listener ? 'component' : 'custom'
     const groupId = 'sketchware-event-group-' + safeId(listener || 'custom')
     if (!groupMap.has(groupId)) {
       groupMap.set(groupId, {
@@ -247,16 +249,19 @@ export const importSketchwareCatalog = (
     eventDefinitions.push(definition)
     groupMap.get(groupId)!.eventDefinitionIds.push(id)
   })
-  const eventGroups = [...groupMap.values()]
+  const importedEventGroups = [...groupMap.values()]
+  const importedEventDefinitions = eventDefinitions
+  const finalEventDefinitions = source.events === undefined ? current.eventDefinitions : importedEventDefinitions
+  const eventGroups = source.events === undefined ? current.eventGroups : importedEventGroups
   for (const component of components) {
-    component.eventDefinitionIds = eventDefinitions.filter((definition) =>
+    component.eventDefinitionIds = finalEventDefinitions.filter((definition) =>
       definition.ownerType.toLowerCase() === component.name.toLowerCase()
       || definition.ownerType.toLowerCase() === component.typeName.toLowerCase()
       || definition.ownerType.toLowerCase() === component.variableTypeName.toLowerCase()
     ).map((definition) => definition.id)
   }
 
-  const listenerTemplates: ListenerTemplateDefinition[] = records(source.listeners).map((item, index) => ({
+  const importedListenerTemplates: ListenerTemplateDefinition[] = records(source.listeners).map((item, index) => ({
     id: 'sketchware-listener-' + safeId(str(item.name, 'listener-' + index)) + '-' + index,
     name: str(item.name, 'Listener ' + (index + 1)),
     enabled: str(item.s, 'true') !== 'false',
@@ -269,10 +274,10 @@ export const importSketchwareCatalog = (
   return {
     palettes: [...existingCustom(current.palettes), ...palettes],
     blockDefinitions: [...existingCustom(current.blockDefinitions), ...blockDefinitions],
-    componentDefinitions: [...existingCustom(current.componentDefinitions), ...components],
-    eventGroups: [...existingCustom(current.eventGroups), ...eventGroups],
-    eventDefinitions: [...existingCustom(current.eventDefinitions), ...eventDefinitions],
-    listenerTemplates: [...existingCustom(current.listenerTemplates ?? []), ...listenerTemplates],
+    componentDefinitions: finalComponents,
+    eventGroups: finalGroups,
+    eventDefinitions: finalEvents,
+    listenerTemplates: finalListenerTemplates,
     warnings
   }
 }
