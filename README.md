@@ -11,8 +11,10 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 - Per-screen button click events represented as node graphs with explicit connections
 - Separate graph model, normalization/migration layer, and execution runtime in `src/renderer/src/logic/graph.ts`
 - Draggable event, message, navigation, variable, and condition nodes on a scrollable canvas
-- Node inspector for editing node properties and creating/removing output connections
-- Conditional TRUE and FALSE graph outputs
+- Direct wire creation by dragging node output ports onto target input ports
+- TRUE and FALSE output ports for condition branches, with live wire previews while connecting
+- Canvas zoom controls (50%–150%) and reset-to-100% navigation
+- Node inspector for editing node properties and managing existing connections
 - Project-level variables shared by screens and saved with the project
 - Phone preview executes graph connections, updates variables, shows messages, and navigates between screens
 - Backward-compatible migration of projects saved with the previous nested action-block format
