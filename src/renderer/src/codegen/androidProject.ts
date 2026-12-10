@@ -385,7 +385,7 @@ Write-Host "Installing platform-tools, Android API 36, and Build Tools 35.0.0...
 if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$sdkForProperties = $SdkRoot.Replace("\\", "/")
+$sdkForProperties = [System.IO.Path]::GetFullPath($SdkRoot).Replace([char]92, [char]47)
 Set-Content -Path (Join-Path $projectRoot "local.properties") -Value "sdk.dir=$sdkForProperties" -Encoding ASCII
 Write-Host "SDK configured. local.properties has been written to the project root." -ForegroundColor Green
 Write-Host "Build with: .\\gradlew.bat assembleDebug"
@@ -433,7 +433,8 @@ export const generateAndroidProject = (project: AndroidProjectModel): GeneratedA
   const usedClassNames = new Set<string>()
 
   screens.forEach((screen, index) => {
-    const base = safeClassName(screen.name || 'Screen') + 'Activity'
+    const baseName = safeClassName(screen.name || 'Screen')
+    const base = baseName.endsWith('Activity') ? baseName : baseName + 'Activity'
     let candidate = base
     let suffix = 2
     while (usedClassNames.has(candidate)) candidate = base + suffix++
@@ -535,6 +536,9 @@ ${manifestActivities}
 </manifest>
 `)
 
+  const initialVariableEntries = Object.entries(project.variables ?? {})
+    .map(([name, value]) => `        variables.put(${javaString(name)}, ${javaString(value)});`)
+    .join('\n')
   add(`app/src/main/java/${packagePath}/AppState.java`, `package ${packageName};
 
 import java.util.HashMap;
@@ -542,6 +546,10 @@ import java.util.Map;
 
 public final class AppState {
     public static final Map<String, String> variables = new HashMap<>();
+
+    static {
+${initialVariableEntries}
+    }
 
     private AppState() {
     }
