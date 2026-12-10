@@ -4,7 +4,7 @@ import {
   Command, Copy, Folder, FolderOpen, Grid2X2, Image as ImageIcon,
   LayoutDashboard, Layers3, Plus, Search, Settings2, Smartphone,
   Sparkles, Terminal, Trash2, WandSparkles, Workflow, Zap,
-  ArrowUp, ArrowDown, Download, Upload, Pencil, FilePlus2, X
+  ArrowUp, ArrowDown, Download, Upload, Pencil, FilePlus2, X, ArrowLeft, MousePointerClick
 } from 'lucide-react'
 
 type View = 'overview' | 'designer' | 'logic' | 'code'
@@ -21,6 +21,9 @@ interface ScreenComponent {
   align: 'left' | 'center' | 'right'
   width: string
   parentId: string | null
+  onClickAction?: 'none' | 'navigate' | 'message'
+  targetScreenId?: string
+  clickMessage?: string
 }
 
 const componentGroups: { title: string; items: { kind: ComponentKind; label: string }[] }[] = [
@@ -73,7 +76,7 @@ const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random
 
 const normalizeComponents = (items: unknown): ScreenComponent[] => {
   if (!Array.isArray(items)) return []
-  return items.map((item: any) => ({ ...item, parentId: item.parentId ?? null })) as ScreenComponent[]
+  return items.map((item: any) => ({ ...item, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '' })) as ScreenComponent[]
 }
 
 const makeProject = (name: string, components: ScreenComponent[] = []): LobbyProject => {
@@ -157,6 +160,8 @@ function App() {
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(() => components[0]?.id ?? null)
   const [componentSearch, setComponentSearch] = useState('')
   const [importError, setImportError] = useState('')
+  const [previewHistory, setPreviewHistory] = useState<string[]>([])
+  const [previewNotice, setPreviewNotice] = useState('')
   const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
@@ -169,6 +174,12 @@ function App() {
       setImportError('Browser storage is full. Export your project and clear some browser data.')
     }
   }, [projects, activeProjectId, activeScreenId])
+
+  useEffect(() => {
+    if (!previewNotice) return
+    const timeout = window.setTimeout(() => setPreviewNotice(''), 2400)
+    return () => window.clearTimeout(timeout)
+  }, [previewNotice])
 
   useEffect(() => {
     if (!activeProjectId || !activeScreenId) return
@@ -273,6 +284,47 @@ function App() {
     )
   }
 
+  const navigatePreviewToScreen = (screenId: string) => {
+    const destination = activeProjectRecord?.screens.find((screen) => screen.id === screenId)
+    if (!destination || destination.id === activeScreenId) {
+      setPreviewNotice(destination ? 'You are already on this screen.' : 'Choose a valid destination screen in the button properties.')
+      return
+    }
+    setPreviewHistory((history) => [...history, activeScreenId])
+    setActiveScreenId(destination.id)
+    setComponents(destination.components)
+    setSelectedComponentId(destination.components[0]?.id ?? null)
+    setPreviewNotice('Opened ' + destination.name)
+  }
+
+  const goBackInPreview = () => {
+    const previousScreenId = previewHistory[previewHistory.length - 1]
+    const previousScreen = activeProjectRecord?.screens.find((screen) => screen.id === previousScreenId)
+    if (!previousScreen) {
+      setPreviewHistory([])
+      setPreviewNotice('There is no previous screen in this preview.')
+      return
+    }
+    setPreviewHistory((history) => history.slice(0, -1))
+    setActiveScreenId(previousScreen.id)
+    setComponents(previousScreen.components)
+    setSelectedComponentId(previousScreen.components[0]?.id ?? null)
+    setPreviewNotice('Returned to ' + previousScreen.name)
+  }
+
+  const handlePreviewComponentClick = (component: ScreenComponent) => {
+    if (component.kind !== 'button') return
+    if (component.onClickAction === 'navigate') {
+      if (!component.targetScreenId) {
+        setPreviewNotice('Choose a destination screen in the button properties.')
+        return
+      }
+      navigatePreviewToScreen(component.targetScreenId)
+    } else if (component.onClickAction === 'message') {
+      setPreviewNotice(component.clickMessage?.trim() || 'Button clicked!')
+    }
+  }
+
   const renderScreenComponent = (component: ScreenComponent): ReactNode => {
     const children = components.filter((item) => item.parentId === component.id)
     const isLayout = component.kind === 'container' || component.kind === 'row' || component.kind === 'column'
@@ -287,7 +339,7 @@ function App() {
         onDrop={isLayout ? (event) => handleCanvasDrop(event, component.id) : undefined}
       >
         {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize, background: component.background }}>{component.text}</div>}
-        {component.kind === 'button' && <button className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }}>{component.text}</button>}
+        {component.kind === 'button' && <button className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); handlePreviewComponentClick(component) }}>{component.text}</button>}
         {component.kind === 'input' && <input className="screen-input-component" placeholder={component.hint || 'Enter text...'} readOnly style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
         {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor, background: component.background }}><ImageIcon size={18} /> {component.text}</div>}
         {component.kind === 'container' && <div className="screen-layout-placeholder container-placeholder" style={{ color: component.textColor, background: component.background }}><strong>{component.text || 'Container'}</strong><div className="nested-children">{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop components inside</span>}</div></div>}
