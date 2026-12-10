@@ -101,6 +101,93 @@ interface CustomWidgetDefinition {
   events: ScreenEvent[]
 }
 
+interface CustomEventDefinition {
+  id: string
+  name: string
+  description: string
+  baseTrigger: LogicEventTrigger
+}
+
+type CustomBlockInputKey =
+  | 'message'
+  | 'targetScreenId'
+  | 'variableName'
+  | 'value'
+  | 'conditionVariable'
+  | 'conditionOperator'
+  | 'conditionValue'
+  | 'targetComponentId'
+
+type CustomBlockInputType = 'text' | 'number' | 'boolean' | 'component' | 'screen' | 'choice'
+
+interface CustomBlockInputDefinition {
+  id: string
+  key: CustomBlockInputKey
+  label: string
+  type: CustomBlockInputType
+  defaultValue: string
+  options?: string[]
+}
+
+type CustomBlockActionType = Exclude<LogicNodeType, 'event'>
+
+interface CustomLogicBlockDefinition {
+  id: string
+  name: string
+  description: string
+  actionType: CustomBlockActionType
+  inputs: CustomBlockInputDefinition[]
+}
+
+const customBlockActions: CustomBlockActionType[] = [
+  'message', 'navigate', 'set-variable', 'condition',
+  'set-text', 'get-text', 'set-visibility', 'set-enabled'
+]
+
+const makeCustomBlockInputs = (actionType: CustomBlockActionType): CustomBlockInputDefinition[] => {
+  const input = (key: CustomBlockInputKey, label: string, type: CustomBlockInputType, defaultValue = '', options?: string[]): CustomBlockInputDefinition =>
+    ({ id: 'input-' + key, key, label, type, defaultValue, ...(options ? { options } : {}) })
+  switch (actionType) {
+    case 'message': return [input('message', 'Message', 'text', 'Hello from my custom block')]
+    case 'navigate': return [input('targetScreenId', 'Destination screen', 'screen')]
+    case 'set-variable': return [input('variableName', 'Variable name', 'text', 'myVariable'), input('value', 'Value', 'text', 'value')]
+    case 'condition': return [
+      input('conditionVariable', 'Variable', 'text', 'myVariable'),
+      input('conditionOperator', 'Comparison', 'choice', 'equals', ['equals', 'not-equals', 'contains', 'is-empty', 'not-empty']),
+      input('conditionValue', 'Compare with', 'text', 'value')
+    ]
+    case 'set-text': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Text', 'text', 'New text')]
+    case 'get-text': return [input('targetComponentId', 'Source component', 'component'), input('variableName', 'Store in variable', 'text', 'componentText')]
+    case 'set-visibility': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Visibility', 'choice', 'visible', ['visible', 'gone'])]
+    case 'set-enabled': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Enabled', 'boolean', 'true')]
+    default: return []
+  }
+}
+
+const normalizeCustomEvents = (items: unknown): CustomEventDefinition[] => Array.isArray(items)
+  ? items.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string' && componentTriggers.includes(item.baseTrigger))
+      .map((item: any) => ({ id: item.id, name: item.name, description: typeof item.description === 'string' ? item.description : '', baseTrigger: item.baseTrigger }))
+  : []
+
+const normalizeCustomBlocks = (items: unknown): CustomLogicBlockDefinition[] => Array.isArray(items)
+  ? items.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string' && customBlockActions.includes(item.actionType))
+      .map((item: any) => ({
+        id: item.id,
+        name: item.name,
+        description: typeof item.description === 'string' ? item.description : '',
+        actionType: item.actionType,
+        inputs: Array.isArray(item.inputs) ? item.inputs.filter((input: any) => input && typeof input.key === 'string' && typeof input.label === 'string')
+          .map((input: any) => ({
+            id: typeof input.id === 'string' ? input.id : makeId('input'),
+            key: input.key as CustomBlockInputKey,
+            label: input.label,
+            type: (['text', 'number', 'boolean', 'component', 'screen', 'choice'].includes(input.type) ? input.type : 'text') as CustomBlockInputType,
+            defaultValue: typeof input.defaultValue === 'string' ? input.defaultValue : '',
+            options: Array.isArray(input.options) ? input.options.filter((option: unknown): option is string => typeof option === 'string') : undefined
+          })) : makeCustomBlockInputs(item.actionType)
+      }))
+  : []
+
 interface LobbyProject {
   id: string
   name: string
@@ -108,6 +195,8 @@ interface LobbyProject {
   screens: ProjectScreen[]
   variables: Record<string, string>
   customWidgets?: CustomWidgetDefinition[]
+  customEvents?: CustomEventDefinition[]
+  customBlocks?: CustomLogicBlockDefinition[]
   updatedAt: string
 }
 
@@ -143,7 +232,9 @@ const makeProject = (name: string, components: ScreenComponent[] = []): LobbyPro
     updatedAt: new Date().toISOString(),
     screens: [{ id: makeId('screen'), name: 'MainActivity', components, events: [] }],
     variables: {},
-    customWidgets: []
+    customWidgets: [],
+    customEvents: [],
+    customBlocks: []
   }
 }
 
@@ -159,6 +250,8 @@ const loadWorkspace = (): WorkspaceSnapshot => {
             ...project,
             variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
             customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
+            customEvents: normalizeCustomEvents(project.customEvents),
+            customBlocks: normalizeCustomBlocks(project.customBlocks),
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
               .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components), events: normalizeEvents(screen.events) }))
@@ -228,6 +321,11 @@ function App() {
   const [logicEventId, setLogicEventId] = useState('')
   const [newEventTrigger, setNewEventTrigger] = useState<LogicEventTrigger>('onCreate')
   const [newEventComponentId, setNewEventComponentId] = useState('')
+  const [customEventName, setCustomEventName] = useState('')
+  const [customEventBaseTrigger, setCustomEventBaseTrigger] = useState<LogicEventTrigger>('onClick')
+  const [customEventDescription, setCustomEventDescription] = useState('')
+  const [customBlockName, setCustomBlockName] = useState('')
+  const [customBlockActionType, setCustomBlockActionType] = useState<CustomBlockActionType>('message')
   const [selectedLogicNodeId, setSelectedLogicNodeId] = useState('')
   const [connectionPort, setConnectionPort] = useState<LogicEdgePort>('next')
   const [connectionTarget, setConnectionTarget] = useState('')
@@ -249,8 +347,12 @@ function App() {
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
   const selectedLogicEvent = activeScreen?.events?.find((event) => event.id === logicEventId) ?? null
+  const customEvents = activeProjectRecord?.customEvents ?? []
+  const customBlocks = activeProjectRecord?.customBlocks ?? []
+  const selectedNewCustomEvent = customEvents.find((definition) => 'custom:' + definition.id === newEventTrigger)
   const selectedLogicNode = selectedLogicEvent?.nodes.find((node) => node.id === selectedLogicNodeId)
     ?? selectedLogicEvent?.nodes.find((node) => node.type === 'event') ?? null
+  const selectedCustomBlock = selectedLogicNode?.customBlockId ? customBlocks.find((definition) => definition.id === selectedLogicNode.customBlockId) : undefined
   const selectedGraphNodeCount = selectedLogicNodeIds.filter((id) => selectedLogicEvent?.nodes.some((node) => node.id === id)).length
   const logicVariables = activeProjectRecord?.variables ?? {}
   const generatedProjectFiles = useMemo(
