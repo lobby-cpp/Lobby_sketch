@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react'
 import { arrangeGraphNodes, createGraphEvent, createGraphNode, executeGraph, logicNodeRegistry, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicNode, type LogicNodeType, type ScreenEvent } from './logic/graph'
+import { createAndroidProjectZip, generateAndroidProject } from './codegen/androidProject'
+import { clearSavedAndroidSdk, restoreAndroidSdkFolder, selectAndroidSdkFolder, type AndroidSdkReport } from './sdk/androidSdk'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
   Command, Copy, Folder, FolderOpen, Grid2X2, Image as ImageIcon,
   LayoutDashboard, Layers3, Plus, Search, Settings2, Smartphone,
   Sparkles, Terminal, Trash2, WandSparkles, Workflow, Zap,
-  ArrowUp, ArrowDown, Download, Upload, Pencil, FilePlus2, X, ArrowLeft, MousePointerClick
+  ArrowUp, ArrowDown, Download, Upload, Pencil, FilePlus2, X, ArrowLeft, MousePointerClick,
+  HardDrive, FileCode2, CheckCircle2, AlertCircle, RefreshCw, ExternalLink, Package
 } from 'lucide-react'
 
-type View = 'overview' | 'designer' | 'logic' | 'code'
+type View = 'overview' | 'designer' | 'logic' | 'code' | 'sdk'
 type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer'
 
 interface ScreenComponent {
@@ -174,6 +177,10 @@ function App() {
   const [draggingGraphNode, setDraggingGraphNode] = useState<{ ids: string[]; offsets: Record<string, { x: number; y: number }> } | null>(null)
   const [pendingGraphConnection, setPendingGraphConnection] = useState<{ fromId: string; port: LogicEdgePort; x: number; y: number } | null>(null)
   const [graphZoom, setGraphZoom] = useState(1)
+  const [selectedGeneratedFile, setSelectedGeneratedFile] = useState('')
+  const [sdkReport, setSdkReport] = useState<AndroidSdkReport | null>(null)
+  const [sdkBusy, setSdkBusy] = useState(false)
+  const [sdkError, setSdkError] = useState('')
   const [selectedLogicNodeIds, setSelectedLogicNodeIds] = useState<string[]>([])
   const [graphClipboard, setGraphClipboard] = useState<{ nodes: LogicNode[]; edges: LogicEdge[] } | null>(null)
   const [panningGraph, setPanningGraph] = useState<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null)
@@ -190,6 +197,26 @@ function App() {
     ?? selectedLogicEvent?.nodes.find((node) => node.type === 'event') ?? null
   const selectedGraphNodeCount = selectedLogicNodeIds.filter((id) => selectedLogicEvent?.nodes.some((node) => node.id === id)).length
   const logicVariables = activeProjectRecord?.variables ?? {}
+  const generatedProjectFiles = useMemo(
+    () => activeProjectRecord ? generateAndroidProject(activeProjectRecord) : [],
+    [activeProjectRecord]
+  )
+  const activeGeneratedFile = generatedProjectFiles.find((file) => file.path === selectedGeneratedFile) ?? generatedProjectFiles[0] ?? null
+
+  useEffect(() => {
+    let cancelled = false
+    restoreAndroidSdkFolder().then((report) => {
+      if (!cancelled && report) setSdkReport(report)
+    })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    if (generatedProjectFiles.length === 0) return
+    if (!generatedProjectFiles.some((file) => file.path === selectedGeneratedFile)) {
+      setSelectedGeneratedFile(generatedProjectFiles[0].path)
+    }
+  }, [generatedProjectFiles, selectedGeneratedFile])
 
   useEffect(() => {
     try {
@@ -838,6 +865,62 @@ function App() {
     setView('overview')
   }
 
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1200)
+  }
+
+  const exportAndroidProject = () => {
+    if (!activeProjectRecord) return
+    const projectFiles = generateAndroidProject(activeProjectRecord)
+    const zip = createAndroidProjectZip(projectFiles)
+    const filename = activeProjectRecord.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-android-project.zip'
+    downloadBlob(zip, filename)
+  }
+
+  const downloadGeneratedSourceFile = () => {
+    if (!activeGeneratedFile) return
+    const filename = activeGeneratedFile.path.split('/').pop() || 'generated-file.txt'
+    downloadBlob(new Blob([activeGeneratedFile.content], { type: 'text/plain;charset=utf-8' }), filename)
+  }
+
+  const downloadSdkSetupScript = () => {
+    const script = generatedProjectFiles.find((file) => file.path === 'tools/setup-android-sdk.ps1')
+    if (!script) return
+    downloadBlob(new Blob([script.content], { type: 'text/plain;charset=utf-8' }), 'setup-android-sdk.ps1')
+  }
+
+  const chooseSdkDirectory = async () => {
+    setSdkBusy(true)
+    setSdkError('')
+    try {
+      const report = await selectAndroidSdkFolder()
+      setSdkReport(report)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setSdkError(error instanceof Error ? error.message : 'Could not inspect that Android SDK folder.')
+    } finally {
+      setSdkBusy(false)
+    }
+  }
+
+  const forgetSdkDirectory = async () => {
+    setSdkBusy(true)
+    setSdkError('')
+    try {
+      await clearSavedAndroidSdk()
+      setSdkReport(null)
+    } catch (error) {
+      setSdkError(error instanceof Error ? error.message : 'Could not clear the saved SDK folder.')
+    } finally {
+      setSdkBusy(false)
+    }
+  }
+
   const exportActiveProject = () => {
     if (!activeProjectRecord) return
     const projectToExport = {
@@ -916,6 +999,7 @@ function App() {
           <button className={view === 'designer' ? 'nav-item active' : 'nav-item'} onClick={() => setView('designer')}><Smartphone size={17} /> <span>UI Designer</span><span className="nav-pill">NEW</span></button>
           <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Workflow size={17} /> <span>Logic Builder</span></button>
           <button className={view === 'code' ? 'nav-item active' : 'nav-item'} onClick={() => setView('code')}><Code2 size={17} /> <span>Code Editor</span></button>
+          <button className={view === 'sdk' ? 'nav-item active' : 'nav-item'} onClick={() => setView('sdk')}><HardDrive size={17} /> <span>Android SDK</span></button>
         </nav>
 
         <div className="side-label projects-label">PROJECTS <button title="New project" onClick={() => setShowNewProject(true)}><Plus size={15} /></button></div>
@@ -937,7 +1021,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Logic Builder' : 'Code Editor'}</span></>}</div>
+          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
           <div className="top-actions"><div className="search-box"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></div><button className="icon-button" title="Help"><CircleHelp size={17} /></button><div className="top-avatar">L</div></div>
         </header>
 
@@ -956,7 +1040,7 @@ function App() {
         ) : (
           <section className="editor-page page-enter">
             <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>{activeProjectRecord?.packageName} · {activeProjectRecord?.screens.length ?? 0} screens</p></div><div className="editor-actions"><button className="secondary-button" onClick={renameActiveProject}><Pencil size={14} /> Rename</button><button className="secondary-button" onClick={exportActiveProject}><Download size={14} /> Export</button><button className="secondary-button project-delete-action" onClick={deleteActiveProject}><Trash2 size={14} /> Delete</button></div></div>
-            <div className="editor-tabs">{(['designer', 'logic', 'code'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : <Braces size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : 'Code'}</button>)}</div>
+            <div className="editor-tabs">{(['designer', 'logic', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'logic' ? 'Logic' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
             {(view === 'designer' || view === 'logic') && activeProjectRecord && <div className="screen-manager-bar">
               <div className="screen-manager-title"><span>SCREENS</span><strong>{activeScreen?.name ?? 'No screen'}</strong></div>
               <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
@@ -1138,18 +1222,45 @@ function App() {
                 </aside>
               </div>
             </div>}
-            {view === 'code' && <div className="code-workspace"><div className="code-sidebar"><span>PROJECT FILES</span><div><FolderOpen size={14} /> app</div><div className="file-active"><Braces size={14} /> MainActivity.java</div><div><Folder size={14} /> res</div><div><Folder size={14} /> assets</div></div><div className="code-content"><div className="code-filebar"><Braces size={14} /> MainActivity.java <span>READ ONLY PREVIEW</span></div><pre><code>{`package com.example.myapp;
-
-import android.os.Bundle;
-import androidx.appcompat.app.AppCompatActivity;
-
-public class MainActivity extends AppCompatActivity {
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
-    }
-}`}</code></pre></div></div>}
+            {view === 'sdk' && <div className="sdk-workspace">
+              <div className="sdk-heading"><div><div className="eyebrow"><span className="status-dot" /> ANDROID TOOLCHAIN</div><h2>SDK & Build Setup</h2><p>Connect an existing Android SDK or install the required tools for generated projects.</p></div><div className="sdk-requirement"><strong>JDK 17+</strong><span>AGP 8.13.2 · Gradle 8.13 · API 36</span></div></div>
+              <div className="sdk-status-card">
+                <div className="sdk-status-top"><div className="sdk-status-icon"><HardDrive size={20} /></div><div><span>ANDROID SDK LOCATION</span><strong>{sdkReport?.directoryName ?? 'No SDK folder selected'}</strong><small>{sdkReport ? 'Folder access granted for inspection' : 'Choose the root Android SDK directory on this computer.'}</small></div><span className={sdkReport?.readyForLobbyDroid ? 'sdk-state ready' : 'sdk-state missing'}>{sdkReport?.readyForLobbyDroid ? 'READY' : 'NOT CONFIGURED'}</span></div>
+                <div className="sdk-status-actions"><button className="primary-button" onClick={chooseSdkDirectory} disabled={sdkBusy}><FolderOpen size={15} /> {sdkBusy ? 'Checking folder…' : sdkReport ? 'Change SDK folder' : 'Select SDK folder'}</button>{sdkReport && <button className="secondary-button" onClick={forgetSdkDirectory} disabled={sdkBusy}>Forget selection</button>}<button className="secondary-button" onClick={downloadSdkSetupScript}><Download size={14} /> Download setup script</button></div>
+                {sdkError && <div className="sdk-error"><AlertCircle size={13} /> {sdkError}</div>}
+              </div>
+              {sdkReport && <div className="sdk-package-grid">
+                <div className="sdk-package"><span className={sdkReport.hasPlatformTools ? 'sdk-check installed' : 'sdk-check'}>{sdkReport.hasPlatformTools ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}</span><div><strong>Platform Tools</strong><small>{sdkReport.hasPlatformTools ? 'adb found' : 'platform-tools / adb.exe missing'}</small></div></div>
+                <div className="sdk-package"><span className={sdkReport.installedPlatforms.includes('android-36') ? 'sdk-check installed' : 'sdk-check'}>{sdkReport.installedPlatforms.includes('android-36') ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}</span><div><strong>Android Platform 36</strong><small>{sdkReport.installedPlatforms.includes('android-36') ? 'Installed' : 'platforms;android-36 missing'}</small></div></div>
+                <div className="sdk-package"><span className={sdkReport.installedBuildTools.length ? 'sdk-check installed' : 'sdk-check'}>{sdkReport.installedBuildTools.length ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}</span><div><strong>Build Tools</strong><small>{sdkReport.installedBuildTools.length ? sdkReport.installedBuildTools.join(', ') : 'No build-tools versions found'}</small></div></div>
+                <div className="sdk-package"><span className={sdkReport.hasCommandLineTools ? 'sdk-check installed' : 'sdk-check'}>{sdkReport.hasCommandLineTools ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}</span><div><strong>Command-line Tools</strong><small>{sdkReport.hasCommandLineTools ? 'sdkmanager found' : 'cmdline-tools/latest missing'}</small></div></div>
+              </div>}
+              {!sdkReport && <div className="sdk-package-grid">
+                <div className="sdk-package"><span className="sdk-check"><HardDrive size={15} /></span><div><strong>Android SDK Platform 36</strong><small>Android 16 compile and target platform</small></div></div>
+                <div className="sdk-package"><span className="sdk-check"><Terminal size={15} /></span><div><strong>Platform Tools</strong><small>Includes adb for device communication</small></div></div>
+                <div className="sdk-package"><span className="sdk-check"><Package size={15} /></span><div><strong>Build Tools 35.0.0</strong><small>Required by the generated Android Gradle project</small></div></div>
+                <div className="sdk-package"><span className="sdk-check"><Code2 size={15} /></span><div><strong>JDK 17 or newer</strong><small>Required by the generated Gradle toolchain</small></div></div>
+              </div>}
+              <div className="sdk-install-card"><div className="sdk-section-heading"><div><h3>Don't have the Android SDK?</h3><p>Use Google's official command-line tools installer, or install Android Studio which includes the SDK Manager.</p></div><span className="sdk-official-tag">OFFICIAL ANDROID TOOLS</span></div>
+                <div className="sdk-install-options">
+                  <a className="sdk-install-option" href="https://developer.android.com/studio#command-line-tools-only" target="_blank" rel="noreferrer"><div className="sdk-install-icon"><Download size={17} /></div><div><strong>Download command-line tools</strong><small>Windows · official Android developer download page</small></div><ExternalLink size={14} /></a>
+                  <a className="sdk-install-option" href="https://developer.android.com/studio" target="_blank" rel="noreferrer"><div className="sdk-install-icon"><Smartphone size={17} /></div><div><strong>Download Android Studio</strong><small>Includes Android SDK Manager and bundled Java runtime</small></div><ExternalLink size={14} /></a>
+                  <a className="sdk-install-option" href="https://developer.android.com/tools/sdkmanager" target="_blank" rel="noreferrer"><div className="sdk-install-icon"><Terminal size={17} /></div><div><strong>SDK package installation guide</strong><small>Official sdkmanager instructions and package names</small></div><ExternalLink size={14} /></a>
+                </div>
+                <div className="sdk-install-note"><AlertCircle size={14} /><p>The browser can inspect a folder you choose, but it cannot silently install SDK packages or run Gradle on your computer. The setup script downloads and installs the selected packages when you run it locally in PowerShell.</p></div>
+              </div>
+              <div className="sdk-command-card"><div className="sdk-section-heading"><div><h3>Install from a generated Android project</h3><p>After exporting your project ZIP, extract it and run these commands in its folder.</p></div></div><pre><code>{'Set-ExecutionPolicy -Scope Process Bypass\n.\\tools\\setup-android-sdk.ps1\n.\\gradlew.bat assembleDebug'}</code></pre></div>
+            </div>}
+            {view === 'code' && <div className="generated-code-workspace">
+              <div className="generated-code-toolbar"><div><div className="eyebrow"><span className="status-dot" /> ANDROID SOURCE GENERATOR</div><h2>Generated Android project</h2><p>{generatedProjectFiles.length} files · Java source · XML layouts · Gradle build configuration</p></div><div className="generated-code-actions"><button className="secondary-button" onClick={downloadGeneratedSourceFile} disabled={!activeGeneratedFile}><Download size={14} /> Download file</button><button className="primary-button" onClick={exportAndroidProject}><Download size={15} /> Export Android ZIP</button></div></div>
+              <div className="generated-code-layout">
+                <aside className="generated-file-tree"><div className="graph-panel-heading"><span>GENERATED FILES</span><small>{generatedProjectFiles.length}</small></div>
+                  {generatedProjectFiles.map((file) => <button key={file.path} className={activeGeneratedFile?.path === file.path ? 'generated-file active' : 'generated-file'} onClick={() => setSelectedGeneratedFile(file.path)}><FileCode2 size={13} /><span>{file.path}</span></button>)}
+                </aside>
+                <main className="generated-code-content"><div className="generated-code-filebar"><span><FileCode2 size={14} /> {activeGeneratedFile?.path ?? 'No file selected'}</span><small>GENERATED PREVIEW</small></div><pre><code>{activeGeneratedFile?.content ?? 'Select a generated file to preview.'}</code></pre></main>
+              </div>
+              <div className="generated-code-note"><AlertCircle size={14} /><span>This is real Android project source, not a compiled APK. Export the ZIP, configure your Android SDK, then build it with Gradle or open it in Android Studio.</span><button onClick={() => setView('sdk')}>Configure SDK <ChevronRight size={13} /></button></div>
+            </div>}
           </section>
         )}
       </main>
