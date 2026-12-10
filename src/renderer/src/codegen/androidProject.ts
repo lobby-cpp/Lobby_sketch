@@ -477,22 +477,32 @@ const activitySource = (
     if (!component || !viewId) continue
 
     if (trigger === 'onClick') {
+      const local = (component.kind === 'button' ? 'myButton_' : 'myView_') + safeResourceName(event.id)
+      const viewType = component.kind === 'button' ? 'Button' : 'View'
       componentBindings.push(
-        '        View click_' + viewId + '_' + safeResourceName(event.id) + ' = findViewById(R.id.' + viewId + ');',
-        '        if (click_' + viewId + '_' + safeResourceName(event.id) + ' != null) {',
-        '            click_' + viewId + '_' + safeResourceName(event.id) + '.setOnClickListener(v -> ' + methodName + '());',
-        '        }',
+        '        // 1. Find the view after setContentView',
+        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '',
+        '        // 2. Add the OnClickListener',
+        '        ' + local + '.setOnClickListener(new View.OnClickListener() {',
+        '            @Override',
+        '            public void onClick(View v) {',
+        '                ' + methodName + '();',
+        '            }',
+        '        });',
         ''
       )
     } else if (trigger === 'onLongClick') {
+      const local = 'long_' + viewId + '_' + safeResourceName(event.id)
       componentBindings.push(
-        '        View long_' + viewId + '_' + safeResourceName(event.id) + ' = findViewById(R.id.' + viewId + ');',
-        '        if (long_' + viewId + '_' + safeResourceName(event.id) + ' != null) {',
-        '            long_' + viewId + '_' + safeResourceName(event.id) + '.setOnLongClickListener(v -> {',
+        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
+        '        ' + local + '.setOnLongClickListener(new View.OnLongClickListener() {',
+        '            @Override',
+        '            public boolean onLongClick(View v) {',
         '                ' + methodName + '();',
         '                return true;',
-        '            });',
-        '        }',
+        '            }',
+        '        });',
         ''
       )
     } else if (trigger === 'onTextChanged' && component.kind === 'input') {
@@ -562,8 +572,11 @@ const activitySource = (
       const local = 'check_' + viewId + '_' + safeResourceName(event.id)
       componentBindings.push(
         '        CompoundButton ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnCheckedChangeListener((buttonView, isChecked) -> {',
-        '            ' + methodName + '();',
+        '        ' + local + '.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {',
+        '            @Override',
+        '            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {',
+        '                ' + methodName + '();',
+        '            }',
         '        });',
         ''
       )
@@ -575,19 +588,37 @@ const activitySource = (
     const viewId = componentIds.get(component.id)
     if (!viewId || events.some((event) => event.componentId === component.id && (event.trigger ?? 'onClick') === 'onClick')) continue
     if (component.onClickAction === 'message') {
-      legacyButtonBindings.push('        Button legacy_' + viewId + ' = findViewById(R.id.' + viewId + ');',
-        '        legacy_' + viewId + '.setOnClickListener(v -> Toast.makeText(this, ' + javaString(component.clickMessage || 'Button clicked!') + ', Toast.LENGTH_SHORT).show());')
+      legacyButtonBindings.push(
+        '        // 1. Find the view after setContentView',
+        '        Button myButton_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        // 2. Add the OnClickListener',
+        '        myButton_' + viewId + '.setOnClickListener(new View.OnClickListener() {',
+        '            @Override',
+        '            public void onClick(View v) {',
+        '                Toast.makeText(' + className + '.this, ' + javaString(component.clickMessage || 'Button clicked!') + ', Toast.LENGTH_SHORT).show();',
+        '            }',
+        '        });'
+      )
     } else if (component.onClickAction === 'navigate' && component.targetScreenId) {
       const target = classNamesByScreenId.get(component.targetScreenId)
-      if (target) legacyButtonBindings.push('        Button legacy_' + viewId + ' = findViewById(R.id.' + viewId + ');',
-        '        legacy_' + viewId + '.setOnClickListener(v -> startActivity(new Intent(' + className + '.this, ' + target + '.class)));')
+      if (target) legacyButtonBindings.push(
+        '        // 1. Find the view after setContentView',
+        '        Button myButton_' + viewId + ' = findViewById(R.id.' + viewId + ');',
+        '        // 2. Add the OnClickListener',
+        '        myButton_' + viewId + '.setOnClickListener(new View.OnClickListener() {',
+        '            @Override',
+        '            public void onClick(View v) {',
+        '                startActivity(new Intent(' + className + '.this, ' + target + '.class));',
+        '            }',
+        '        });'
+      )
     }
   }
 
   const source: string[] = [
     'package ' + packageName + ';',
     '',
-    'import android.app.Activity;',
+    'import androidx.appcompat.app.AppCompatActivity;',
     'import android.content.Intent;',
     'import android.os.Bundle;',
     'import android.text.Editable;',
@@ -604,7 +635,7 @@ const activitySource = (
     'import android.widget.Toast;',
     ...[...programImports].filter((item) => item && !['android.widget.Toast', 'android.view.View'].includes(item)).sort().map((item) => 'import ' + item + ';'),
     '',
-    'public class ' + className + ' extends Activity {',
+    'public class ' + className + ' extends AppCompatActivity {',
     ...componentRequirements.declarations.map((line) => '    ' + line),
     '    @Override',
     '    protected void onCreate(Bundle savedInstanceState) {',
@@ -1022,9 +1053,15 @@ zipStorePath=wrapper/dists
     const requirements = resolveComponentRequirements(activity.componentInstances ?? [], project.programming?.componentDefinitions ?? [])
     requirements.dependencies.forEach((dependency) => componentDependencySet.add(dependency))
   }
-  const componentDependencyLines = componentDependencySet.size > 0
-    ? 'dependencies {\\n' + [...componentDependencySet].sort().map((dependency) => '    implementation("' + dependency.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"') + '")').join('\\n') + '\\n}'
-    : ''
+  const generatedDependencies = new Set<string>([
+    'androidx.appcompat:appcompat:1.8.0',
+    ...componentDependencySet
+  ])
+  const componentDependencyLines = [
+    'dependencies {',
+    ...[...generatedDependencies].sort().map((dependency) => '    implementation("' + dependency.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"') + '")'),
+    '}'
+  ].join('\\n')
 
   add('app/build.gradle.kts', `plugins {
     id("com.android.application")
@@ -1070,10 +1107,16 @@ ${componentDependencyLines}
         android:allowBackup="true"
         android:label="${xmlEscape(appName)}"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/AppTheme">
 ${manifestActivities}
     </application>
 </manifest>
+`)
+
+  add('app/src/main/res/values/styles.xml', `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar" />
+</resources>
 `)
 
   const initialVariableEntries = Object.entries(project.variables ?? {})
