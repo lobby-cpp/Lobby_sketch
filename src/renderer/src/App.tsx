@@ -342,7 +342,7 @@ function App() {
   }
 
   const createScreen = () => {
-    const cleanName = screenName.trim().replace(/\\.xml$/i, '')
+    const cleanName = screenName.trim().replace(/\.xml$/i, '')
     if (!cleanName || !activeProjectRecord) return
     if (activeProjectRecord.screens.some((screen) => screen.name.toLowerCase() === cleanName.toLowerCase())) {
       setImportError('That screen name already exists in this project.')
@@ -361,7 +361,7 @@ function App() {
   const renameActiveScreen = () => {
     if (!activeScreen || !activeProjectRecord) return
     const answer = window.prompt('Rename screen', activeScreen.name)
-    const cleanName = answer?.trim().replace(/\\.xml$/i, '')
+    const cleanName = answer?.trim().replace(/\.xml$/i, '')
     if (!cleanName || cleanName === activeScreen.name) return
     if (activeProjectRecord.screens.some((screen) => screen.id !== activeScreen.id && screen.name.toLowerCase() === cleanName.toLowerCase())) {
       window.alert('A screen with that name already exists.')
