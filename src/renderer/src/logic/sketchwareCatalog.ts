@@ -84,7 +84,7 @@ const parseInputs = (spec: string, code: string, typeCode: string): BlockInputDe
     id: item.id,
     name: item.id,
     label: item.label,
-    kind: 'field',
+    kind: item.inputOnly ? 'field' : 'value',
     dataType: item.dataType,
     typeName: item.typeName,
     required: false,
