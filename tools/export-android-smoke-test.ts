@@ -332,7 +332,7 @@ for (const file of generatedFiles) {
 }
 
 console.log('Generated ' + generatedFiles.length + ' Android project files at ' + outputDirectory)
-console.log('Verified typed-block browser preview execution, persistent variables, SharedPreferences and ClipboardManager bindings, Android Java views, legacy events, manifest, layouts, and Gradle build files.')
+console.log('Verified typed-block browser preview execution, persistent variables, SharedPreferences and ClipboardManager bindings, Android Java views, typed event workspaces, manifest, layouts, and Gradle build files.')
 }
 
 main().catch((error: unknown) => {
