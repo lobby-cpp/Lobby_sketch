@@ -259,6 +259,11 @@ if (!windowsLauncher?.includes("for /f \"tokens=3\" %%v in ('java -version 2^>^&
   throw new Error('Windows Gradle launcher must detect Java safely when JAVA_HOME contains spaces.')
 }
 
+const localPropertiesExample = generatedFiles.find((file) => file.path === 'local.properties.example')?.content
+if (!localPropertiesExample || localPropertiesExample.includes('C:/Users/')) {
+  throw new Error('Generated SDK path example must not assume a specific Windows user profile.')
+}
+
 const sdkSetupScript = generatedFiles.find((file) => file.path === 'tools/setup-android-sdk.ps1')?.content
 if (!sdkSetupScript?.includes('Split-Path -Parent $PSScriptRoot') ||
     sdkSetupScript.includes('(Get-Location).Path') ||
