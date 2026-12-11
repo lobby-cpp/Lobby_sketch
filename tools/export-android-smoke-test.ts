@@ -268,6 +268,12 @@ if (uniquePaths.size !== generatedFiles.length) {
   throw new Error('Android export contains duplicate file paths.')
 }
 
+const windowsLauncher = generatedFiles.find((file) => file.path === 'gradlew.bat')?.content
+if (!windowsLauncher?.includes("for /f \"tokens=3\" %%v in ('java -version 2^>^&1')") ||
+    !windowsLauncher.includes('set "PATH=%JAVA_DIR%;%PATH%"')) {
+  throw new Error('Windows Gradle launcher must detect Java safely when JAVA_HOME contains spaces.')
+}
+
 const generatedActivity = generatedFiles.find((file) =>
   file.path.endsWith('/MainActivity.java')
 )?.content
