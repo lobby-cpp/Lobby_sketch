@@ -356,11 +356,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .ps-block-accordion-content .ps-list-item{margin:3px 0}
 .ps-accordion-add{height:28px;width:100%;display:flex;align-items:center;justify-content:center;gap:5px;margin-top:6px;border:1px dashed #4a4561;border-radius:5px;background:#211f2c;color:#bfb1ed;font-size:8px}
 .ps-accordion-add:hover{border-color:#8068c5;background:#292438}
-.ps-workspace-accordion-list{display:grid;gap:6px;min-height:0;max-height:48vh;overflow:auto;padding:1px 3px 5px 0;scrollbar-width:thin}
-.ps-workspace-palette-group{flex:0 0 auto}
+.ps-workspace-accordion-list{display:flex;flex-direction:column;gap:6px;min-height:0;max-height:none;overflow:visible;padding:1px 3px 5px 0}
+.ps-workspace-palette-group{flex:0 0 auto;min-width:0;min-height:0}
 .ps-workspace-palette-group>summary{min-height:35px;padding:0 8px;font-size:8px}
 .ps-workspace-palette-group>summary>i{width:5px;flex-basis:5px;height:18px}
-.ps-workspace-block-list{max-height:none;min-height:0;padding:7px;border-top:1px solid #2b2c37}
+.ps-workspace-palette-group[open]{min-height:0}
+.ps-workspace-block-list{display:flex;flex-direction:column;gap:6px;min-height:0;max-height:min(48vh,420px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:7px;border-top:1px solid #2b2c37;scrollbar-width:thin;scrollbar-color:#625779 #24232d}
+.ps-workspace-palette-group[open]>.ps-workspace-block-list{flex:0 1 auto}
 .ps-workspace-block{min-height:39px;padding:7px 9px;border-radius:6px 9px 6px 6px;transition:filter .15s,transform .15s}
 .ps-workspace-block span{font-size:8px;line-height:1.4}
 .ps-workspace-block small{font-size:7px;line-height:1.3}
