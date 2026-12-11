@@ -1500,7 +1500,7 @@ function App() {
         customBlocks: normalizeCustomBlocks(source.customBlocks),
         programming: normalizeProgrammingModel(
           sourceProgramming ? { ...sourceProgramming, activities: importedActivities } : undefined,
-          importedScreens.map((screen) => ({ id: screen.id, name: screen.name }))
+          importedScreens.map((screen: ProjectScreen) => ({ id: screen.id, name: screen.name }))
         )
       }
       const originalName = imported.name
