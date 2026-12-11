@@ -38,7 +38,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\gradlew.bat assembleDebug
 ```
 
-The setup script checks for Java 17+, downloads Google's official Android command-line tools if needed, installs Android SDK Platform 36, Platform Tools, and Build Tools 35.0.0, and writes a machine-specific `local.properties` file. Review the generated sources and build output before using the APK for release.
+The setup script checks for a supported JDK (17 through 23; JDK 17 recommended), downloads Google's official Android command-line tools if needed, installs Android SDK Platform 36, Platform Tools, and Build Tools 35.0.0, and writes a machine-specific `local.properties` file. Review the generated sources and build output before using the APK for release.
 
 Generated image components are currently placeholders. Variables are currently held in process memory. The event graph currently supports the documented blocks and triggers. Acyclic event graphs are emitted as readable Java statements and nested `if / else` blocks; a graph containing a loop uses a guarded node-dispatch loop to preserve its cycle behavior. Advanced Android services, permissions, background work, and the full Android widget API remain future work.
 
