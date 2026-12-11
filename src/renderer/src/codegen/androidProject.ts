@@ -995,7 +995,7 @@ const activitySource = (
   source.push('}')
   // Typed blocks can be inlined into anonymous listeners, where `this` is the listener rather than the Activity.
   return source.join('\n').replace(
-    /android\\.widget\\.Toast\\.makeText\\(this,/g,
+    /android\.widget\.Toast\.makeText\(this,/g,
     'android.widget.Toast.makeText(' + className + '.this,'
   )
 }
