@@ -560,7 +560,7 @@ const activitySource = (
       )
     } else if (component.onClickAction === 'navigate' && component.targetScreenId) {
       const target = classNamesByScreenId.get(component.targetScreenId)
-      if (target) legacyButtonBindings.push(
+      if (target) defaultButtonBindings.push(
         '        // 1. Find the view after setContentView',
         '        Button myButton_' + viewId + ' = findViewById(R.id.' + viewId + ');',
         '        // 2. Add the OnClickListener',
@@ -701,96 +701,6 @@ const activitySource = (
     /android\.widget\.Toast\.makeText\(this,/g,
     'android.widget.Toast.makeText(' + className + '.this,'
   )
-}
-
-const buildEventMethod = (
-  event: AndroidScreenEvent,
-  methodName: string,
-  classNamesByScreenId: Map<string, string>,
-  currentClassName: string,
-  componentIds: Map<string, string>
-): string => {
-  const outgoing = new Map<string, AndroidScreenEvent['edges']>()
-  for (const edge of event.edges ?? []) outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
-  const edgeTarget = (nodeId: string, port: 'next' | 'true' | 'false') =>
-    outgoing.get(nodeId)?.find((edge) => edge.port === port)?.to ?? null
-  const nextCode = (nodeId: string, port: 'next' | 'true' | 'false') => {
-    const target = edgeTarget(nodeId, port)
-    return target ? javaString(target) : 'null'
-  }
-
-  const nodeCases = event.nodes.map((node) => {
-    const lines: string[] = []
-    if (node.type === 'message') {
-      lines.push('                    Toast.makeText(this, ' + javaString(node.message || 'Button clicked!') + ', Toast.LENGTH_SHORT).show();')
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'set-variable') {
-      const variableName = (node.variableName ?? '').trim()
-      if (variableName) lines.push('                    AppState.setVariable(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'set-text') {
-      const targetId = componentIds.get(node.targetComponentId ?? '')
-      if (targetId) {
-        lines.push('                    View __target = findViewById(R.id.' + targetId + ');')
-        lines.push('                    if (__target instanceof TextView) ((TextView) __target).setText(' + javaString(node.value ?? '') + ');')
-      }
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'get-text') {
-      const targetId = componentIds.get(node.targetComponentId ?? '')
-      const variableName = (node.variableName ?? '').trim()
-      if (targetId && variableName) {
-        lines.push('                    View __source = findViewById(R.id.' + targetId + ');')
-        lines.push('                    if (__source instanceof CompoundButton) AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((CompoundButton) __source).isChecked()));')
-        lines.push('                    else if (__source instanceof TextView) AppState.setVariable(' + javaString(variableName) + ', ((TextView) __source).getText().toString());')
-        lines.push('                    else if (__source instanceof SeekBar) AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((SeekBar) __source).getProgress()));')
-        lines.push('                    else if (__source instanceof Spinner) AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((Spinner) __source).getSelectedItem()));')
-      }
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'set-visibility' || node.type === 'set-enabled') {
-      const targetId = componentIds.get(node.targetComponentId ?? '')
-      if (targetId) {
-        lines.push('                    View __target = findViewById(R.id.' + targetId + ');')
-        if (node.type === 'set-visibility') lines.push('                    if (__target != null) __target.setVisibility(' + (node.value === 'gone' ? 'View.GONE' : 'View.VISIBLE') + ');')
-        else lines.push('                    if (__target != null) __target.setEnabled(' + (node.value !== 'false') + ');')
-      }
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'condition') {
-      const variable = 'AppState.getVariable(' + javaString(node.conditionVariable ?? '') + ')'
-      const comparison = javaString(node.conditionValue ?? '')
-      let predicate = comparison + '.equals(' + variable + ')'
-      if (node.conditionOperator === 'not-equals') predicate = '!' + predicate
-      if (node.conditionOperator === 'contains') predicate = variable + '.contains(' + comparison + ')'
-      if (node.conditionOperator === 'is-empty') predicate = variable + '.trim().isEmpty()'
-      if (node.conditionOperator === 'not-empty') predicate = '!' + variable + '.trim().isEmpty()'
-      lines.push('                    if (' + predicate + ') { __node = ' + nextCode(node.id, 'true') + '; } else { __node = ' + nextCode(node.id, 'false') + '; }')
-    } else if (node.type === 'navigate') {
-      const target = node.targetScreenId ? classNamesByScreenId.get(node.targetScreenId) : undefined
-      if (target) lines.push('                    startActivity(new Intent(' + currentClassName + '.this, ' + target + '.class));')
-      else lines.push('                    Toast.makeText(this, "Select a valid destination screen in LobbyDroid.", Toast.LENGTH_SHORT).show();')
-      lines.push('                    __node = null;')
-    } else {
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    }
-    return '                case ' + javaString(node.id) + ': {\n' + lines.join('\n') + '\n                    break;\n                }'
-  }).join('\n')
-
-  const triggerId = event.nodes.find((node) => node.type === 'event')?.id
-  return [
-    '    private void ' + methodName + '() {',
-    '        String __node = ' + (triggerId ? javaString(triggerId) : 'null') + ';',
-    '        int __steps = 0;',
-    '        while (__node != null && __steps++ < 200) {',
-    '            switch (__node) {',
-    nodeCases,
-    '                default: {',
-    '                    __node = null;',
-    '                    break;',
-    '                }',
-    '            }',
-    '        }',
-    '        if (__steps >= 200) Toast.makeText(this, "Logic stopped after 200 steps.", Toast.LENGTH_SHORT).show();',
-    '    }'
-  ].join('\n')
 }
 
 const powershellSdkSetup = (): string => `param(
