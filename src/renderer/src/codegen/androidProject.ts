@@ -1304,8 +1304,10 @@ if not defined JAVA_EXE (
   echo ERROR: Java was not found. Set JAVA_HOME to a JDK folder or add its bin folder to PATH.
   exit /b 1
 )
+for %%J in ("%JAVA_EXE%") do set "JAVA_DIR=%%~dpJ"
+set "PATH=%JAVA_DIR%;%PATH%"
 set "JAVA_VERSION="
-for /f "tokens=3" %%v in ('"%JAVA_EXE%" -version 2^>^&1 ^| findstr /i "version"') do set "JAVA_VERSION=%%~v"
+for /f "tokens=3" %%v in ('java -version 2^>^&1') do if not defined JAVA_VERSION set "JAVA_VERSION=%%~v"
 if not defined JAVA_VERSION (
   echo ERROR: Could not read the Java version from "%JAVA_EXE%".
   exit /b 1
