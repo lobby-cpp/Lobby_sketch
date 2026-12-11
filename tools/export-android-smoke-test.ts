@@ -9,6 +9,20 @@ const outputDirectory = resolve(process.argv[2] || '.tmp/android-export-smoke')
 
 const programming = createDefaultProgrammingModel([{ id: 'main-screen', name: 'Main' }])
 const activity = programming.activities['main-screen']
+activity.componentInstances.push(
+  {
+    id: 'preferences-instance',
+    definitionId: 'android-component-shared-preferences',
+    instanceName: 'preferences1',
+    configuration: {}
+  },
+  {
+    id: 'clipboard-instance',
+    definitionId: 'android-component-clipboard',
+    instanceName: 'clipboard1',
+    configuration: {}
+  }
+)
 activity.eventInstances.push({
   id: 'typed-view-click',
   eventDefinitionId: 'widget-on-click',
@@ -31,9 +45,89 @@ activity.blocks = {
     definitionId: 'variables-set',
     fields: { name: 'lastMessage' },
     inputs: { value: 'stored-value' },
-    nextId: null,
+    nextId: 'save-preference',
     x: 500,
     y: 250,
+    mutation: {}
+  },
+  'save-preference': {
+    id: 'save-preference',
+    definitionId: 'android-preferences-put-string',
+    fields: { preferences: 'preferences1' },
+    inputs: { key: 'preference-key', value: 'stored-value' },
+    nextId: 'copy-to-clipboard',
+    x: 620,
+    y: 250,
+    mutation: {}
+  },
+  'copy-to-clipboard': {
+    id: 'copy-to-clipboard',
+    definitionId: 'android-clipboard-set-text',
+    fields: { clipboard: 'clipboard1' },
+    inputs: { text: 'stored-value' },
+    nextId: 'save-clipboard-copy',
+    x: 720,
+    y: 250,
+    mutation: {}
+  },
+  'save-clipboard-copy': {
+    id: 'save-clipboard-copy',
+    definitionId: 'variables-set',
+    fields: { name: 'clipboardCopy' },
+    inputs: { value: 'read-clipboard' },
+    nextId: 'save-preference-copy',
+    x: 820,
+    y: 250,
+    mutation: {}
+  },
+  'read-clipboard': {
+    id: 'read-clipboard',
+    definitionId: 'android-clipboard-get-text',
+    fields: { clipboard: 'clipboard1' },
+    inputs: {},
+    nextId: null,
+    x: 850,
+    y: 330,
+    mutation: {}
+  },
+  'save-preference-copy': {
+    id: 'save-preference-copy',
+    definitionId: 'variables-set',
+    fields: { name: 'preferenceCopy' },
+    inputs: { value: 'read-preference' },
+    nextId: null,
+    x: 920,
+    y: 250,
+    mutation: {}
+  },
+  'read-preference': {
+    id: 'read-preference',
+    definitionId: 'android-preferences-get-string',
+    fields: { preferences: 'preferences1' },
+    inputs: { key: 'preference-key', default: 'preference-default' },
+    nextId: null,
+    x: 980,
+    y: 330,
+    mutation: {}
+  },
+  'preference-key': {
+    id: 'preference-key',
+    definitionId: 'text-literal',
+    fields: { value: 'message' },
+    inputs: {},
+    nextId: null,
+    x: 1080,
+    y: 330,
+    mutation: {}
+  },
+  'preference-default': {
+    id: 'preference-default',
+    definitionId: 'text-literal',
+    fields: { value: 'default' },
+    inputs: {},
+    nextId: null,
+    x: 1180,
+    y: 330,
     mutation: {}
   },
   'updated-text': {
@@ -138,6 +232,12 @@ if (previewResult.componentText['chat-input'] !== 'Updated from a typed block') 
 if (previewResult.variables.lastMessage !== 'Remember this message') {
   throw new Error('Typed Logic Builder event did not update browser preview variables.')
 }
+if (previewResult.variables.clipboardCopy !== 'Remember this message') {
+  throw new Error('Clipboard block did not read the preview clipboard state.')
+}
+if (previewResult.variables.preferenceCopy !== 'Remember this message') {
+  throw new Error('SharedPreferences block did not read the preview preference state.')
+}
 if (!previewResult.variablesChanged || previewResult.executedEvents !== 1) {
   throw new Error('Typed Logic Builder browser preview event did not report successful execution.')
 }
@@ -160,6 +260,10 @@ const expectedJava = [
   'chatInput.setText("Updated from a typed block");',
   'AppState.setVariable("lastMessage", String.valueOf("Remember this message"));',
   'AppState.initialize(this);',
+  'preferences1 = getSharedPreferences("lobbydroid_preferences", MODE_PRIVATE);',
+  'clipboard1 = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);',
+  'preferences1.edit().putString("message", "Remember this message").apply();',
+  'clipboard1.setPrimaryClip(android.content.ClipData.newPlainText("LobbyDroid", "Remember this message"));',
   'setOnClickListener',
   'Generated legacy event works'
 ]
@@ -205,7 +309,7 @@ for (const file of generatedFiles) {
 }
 
 console.log('Generated ' + generatedFiles.length + ' Android project files at ' + outputDirectory)
-console.log('Verified typed-block browser preview execution, persistent variables, Android Java bindings, legacy events, manifest, layouts, and Gradle build files.')
+console.log('Verified typed-block browser preview execution, persistent variables, SharedPreferences and ClipboardManager bindings, Android Java views, legacy events, manifest, layouts, and Gradle build files.')
 }
 
 main().catch((error: unknown) => {
