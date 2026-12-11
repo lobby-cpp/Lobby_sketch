@@ -1088,7 +1088,7 @@ function App() {
                     </div>
                   </div></div>
                 </div>
-                <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{activeScreen?.name ?? 'MainActivity'} · {components.length} components · {selectedDevice.viewportWidth} × {selectedDevice.viewportHeight} dp · {selectedDevice.resolution}</span></div>
+                <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{activeScreen?.name ?? 'MainActivity'} · {components.length} components · {selectedDevice.display} · {selectedDevice.viewportWidth} × {selectedDevice.viewportHeight} dp · {selectedDevice.resolution}</span></div>
               </div>
 
               <div className="inspector-panel">
@@ -1180,7 +1180,7 @@ function App() {
             {view === 'code' && <div className="generated-code-workspace">
               <div className="generated-code-toolbar"><div><div className="eyebrow"><span className="status-dot" /> ANDROID SOURCE GENERATOR</div><h2>Generated Android project</h2><p>{generatedProjectFiles.length} files · Java source · XML layouts · Gradle build configuration</p><div className="generated-program-status"><strong>Typed Logic compiler</strong><span>{typedLogicBlockCount} block instances · {typedEventCount} attached events · {typedProcedureCount} project procedures · {typedComponentCount} component instances</span><button onClick={() => setView('studio')}>Open Logic Builder <ChevronRight size={12}/></button></div></div><div className="generated-code-actions"><button className="secondary-button" onClick={downloadGeneratedSourceFile} disabled={!activeGeneratedFile}><Download size={14} /> Download file</button><button className="primary-button" onClick={exportAndroidProject}><Download size={15} /> Export Android ZIP</button></div></div>
               <div className="generated-code-layout">
-                <aside className="generated-file-tree"><div className="graph-panel-heading"><span>GENERATED FILES</span><small>{generatedProjectFiles.length}</small></div>
+                <aside className="generated-file-tree"><div className="generated-file-tree-heading"><span>GENERATED FILES</span><small>{generatedProjectFiles.length}</small></div>
                   {generatedProjectFiles.map((file) => <button key={file.path} className={activeGeneratedFile?.path === file.path ? 'generated-file active' : 'generated-file'} onClick={() => setSelectedGeneratedFile(file.path)}><FileCode2 size={13} /><span>{file.path}</span></button>)}
                 </aside>
                 <main className="generated-code-content"><div className="generated-code-filebar"><span><FileCode2 size={14} /> {activeGeneratedFile?.path ?? 'No file selected'}</span><small>GENERATED PREVIEW</small></div><pre><code>{activeGeneratedFile?.content ?? 'Select a generated file to preview.'}</code></pre></main>
