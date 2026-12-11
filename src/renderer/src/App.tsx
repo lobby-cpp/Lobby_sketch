@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent,
 import { arrangeGraphNodes, componentTriggers, createGraphEvent, createGraphNode, executeGraph, isLifecycleTrigger, lifecycleTriggers, logicNodeRegistry, logicTriggerLabels, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicEventTrigger, type LogicNode, type LogicNodeType, type ScreenEvent, type GraphExecutionContext } from './logic/graph'
 import ProgramStudio from './ProgramStudio'
 import { createDefaultProgrammingModel, normalizeProgrammingModel, type ProgrammingProjectModel } from './logic/programmingModel'
+import { executeProgrammingEvents } from './logic/programmingRuntime'
 import { createAndroidProjectZip, generateAndroidProject } from './codegen/androidProject'
 import { clearSavedAndroidSdk, restoreAndroidSdkFolder, selectAndroidSdkFolder, type AndroidSdkReport } from './sdk/androidSdk'
 import {
@@ -344,6 +345,8 @@ function App() {
   const [previewComponentText, setPreviewComponentText] = useState<Record<string, string>>({})
   const [previewComponentVisibility, setPreviewComponentVisibility] = useState<Record<string, boolean>>({})
   const [previewComponentEnabled, setPreviewComponentEnabled] = useState<Record<string, boolean>>({})
+  const [previewComponentAlpha, setPreviewComponentAlpha] = useState<Record<string, number>>({})
+  const [previewComponentHints, setPreviewComponentHints] = useState<Record<string, string>>({})
   const startedPreviewScreens = useRef<Set<string>>(new Set())
   const [logicEventId, setLogicEventId] = useState('')
   const [newEventTrigger, setNewEventTrigger] = useState<LogicEventTrigger>('onCreate')
@@ -1052,6 +1055,8 @@ function App() {
     setPreviewComponentText({})
     setPreviewComponentVisibility({})
     setPreviewComponentEnabled({})
+    setPreviewComponentAlpha({})
+    setPreviewComponentHints({})
     setPreviewNotice('Opened ' + destination.name)
   }
 
@@ -1065,7 +1070,6 @@ function App() {
     }
     if (activeScreen) {
       runScreenTrigger(activeScreen, 'onBackPressed')
-      runScreenTrigger(activeScreen, 'onBackPressed')
       runScreenTrigger(activeScreen, 'onPause')
       runScreenTrigger(activeScreen, 'onStop')
     }
@@ -1076,6 +1080,8 @@ function App() {
     setPreviewComponentText({})
     setPreviewComponentVisibility({})
     setPreviewComponentEnabled({})
+    setPreviewComponentAlpha({})
+    setPreviewComponentHints({})
     setPreviewNotice('Returned to ' + previousScreen.name)
   }
 
@@ -1103,6 +1109,50 @@ function App() {
     return result
   }
 
+  const runPreviewTypedEvents = (
+    screen: ProjectScreen,
+    trigger: LogicEventTrigger,
+    ownerId: string,
+    initialContext: {
+      variables?: Record<string, string>
+      componentText?: Record<string, string>
+      componentVisibility?: Record<string, boolean>
+      componentEnabled?: Record<string, boolean>
+      componentAlpha?: Record<string, number>
+      componentHints?: Record<string, string>
+    } = {}
+  ) => {
+    if (!activeProjectRecord?.programming) return null
+    const result = executeProgrammingEvents(
+      activeProjectRecord.programming,
+      screen.id,
+      ownerId,
+      trigger,
+      screen.components,
+      {
+        variables: initialContext.variables ?? activeProjectRecord.variables ?? {},
+        componentText: initialContext.componentText ?? previewComponentText,
+        componentVisibility: initialContext.componentVisibility ?? previewComponentVisibility,
+        componentEnabled: initialContext.componentEnabled ?? previewComponentEnabled,
+        componentAlpha: initialContext.componentAlpha ?? previewComponentAlpha,
+        componentHints: initialContext.componentHints ?? previewComponentHints
+      }
+    )
+    if (result.executedEvents === 0) return result
+    setPreviewComponentText(result.componentText)
+    setPreviewComponentVisibility(result.componentVisibility)
+    setPreviewComponentEnabled(result.componentEnabled)
+    setPreviewComponentAlpha(result.componentAlpha)
+    setPreviewComponentHints(result.componentHints)
+    if (result.variablesChanged) {
+      setProjects((items) => items.map((project) => project.id === activeProjectRecord.id
+        ? { ...project, variables: result.variables, updatedAt: new Date().toISOString() }
+        : project))
+    }
+    if (result.notice) setPreviewNotice(result.notice)
+    return result
+  }
+
   const runScreenTrigger = (screen: ProjectScreen, trigger: LogicEventTrigger) => {
     let variables = { ...(activeProjectRecord?.variables ?? {}) }
     let runtime: GraphExecutionContext = {
@@ -1119,6 +1169,12 @@ function App() {
         componentVisibility: result.componentVisibility,
         componentEnabled: result.componentEnabled
       }
+    })
+    runPreviewTypedEvents(screen, trigger, screen.id, {
+      variables,
+      componentText: runtime.componentText,
+      componentVisibility: runtime.componentVisibility,
+      componentEnabled: runtime.componentEnabled
     })
   }
 
@@ -1147,11 +1203,20 @@ function App() {
     const event = activeScreen?.events?.find((item) => item.componentId === component.id && (
       item.trigger === trigger || customEvents.find((definition) => 'custom:' + definition.id === item.trigger)?.baseTrigger === trigger
     ))
-    if (event) runPreviewGraphEvent(event, activeProjectRecord?.variables ?? {}, {
+    const graphResult = event ? runPreviewGraphEvent(event, activeProjectRecord?.variables ?? {}, {
       componentText: nextText,
       componentDefaults: Object.fromEntries(components.map((item) => [item.id, item.text])),
       componentVisibility: previewComponentVisibility,
       componentEnabled: previewComponentEnabled
+    }) : null
+    const typedTrigger = trigger === 'onItemSelected' && (component.kind === 'input' || component.kind === 'autoComplete')
+      ? 'onTextChanged'
+      : trigger
+    if (activeScreen) runPreviewTypedEvents(activeScreen, typedTrigger, component.id, {
+      variables: graphResult?.variables ?? activeProjectRecord?.variables ?? {},
+      componentText: graphResult?.componentText ?? nextText,
+      componentVisibility: graphResult?.componentVisibility ?? previewComponentVisibility,
+      componentEnabled: graphResult?.componentEnabled ?? previewComponentEnabled
     })
   }
 
@@ -1159,10 +1224,14 @@ function App() {
     const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id && (
       event.trigger === 'onClick' || customEvents.find((definition) => 'custom:' + definition.id === event.trigger)?.baseTrigger === 'onClick'
     ))
-    if (screenEvent) {
-      runPreviewGraphEvent(screenEvent)
-      return
-    }
+    const graphResult = screenEvent ? runPreviewGraphEvent(screenEvent) : null
+    if (activeScreen) runPreviewTypedEvents(activeScreen, 'onClick', component.id, {
+      variables: graphResult?.variables ?? activeProjectRecord?.variables ?? {},
+      componentText: graphResult?.componentText ?? previewComponentText,
+      componentVisibility: graphResult?.componentVisibility ?? previewComponentVisibility,
+      componentEnabled: graphResult?.componentEnabled ?? previewComponentEnabled
+    })
+    if (screenEvent) return
     if (component.kind !== 'button' && component.kind !== 'materialButton') return
     if (component.onClickAction === 'navigate') {
       if (!component.targetScreenId) {
@@ -1188,7 +1257,7 @@ function App() {
       <div
         key={component.id}
         className={'screen-element' + (isSelected ? ' is-selected' : '') + (isLayout ? ' accepts-children' : '')}
-        style={{ width: previewDimension(component.width, 'width'), height: previewDimension(component.height, 'height'), textAlign: component.align, display: hidden ? 'none' : undefined, visibility: component.visibility === 'invisible' ? 'hidden' : undefined, opacity: component.alpha ?? 1, marginTop: margin.top, marginRight: margin.right, marginBottom: margin.bottom, marginLeft: margin.left, paddingTop: padding.top, paddingRight: padding.right, paddingBottom: padding.bottom, paddingLeft: padding.left, borderRadius: component.cornerRadius ? component.cornerRadius + 'px' : undefined, transform: component.rotation ? 'rotate(' + component.rotation + 'deg)' : undefined, boxShadow: component.elevation ? '0 ' + component.elevation / 2 + 'px ' + component.elevation + 'px #0003' : undefined, boxSizing: 'border-box', overflow: component.cornerRadius ? 'hidden' : undefined }}
+        style={{ width: previewDimension(component.width, 'width'), height: previewDimension(component.height, 'height'), textAlign: component.align, display: hidden ? 'none' : undefined, visibility: component.visibility === 'invisible' ? 'hidden' : undefined, opacity: previewComponentAlpha[component.id] ?? component.alpha ?? 1, marginTop: margin.top, marginRight: margin.right, marginBottom: margin.bottom, marginLeft: margin.left, paddingTop: padding.top, paddingRight: padding.right, paddingBottom: padding.bottom, paddingLeft: padding.left, borderRadius: component.cornerRadius ? component.cornerRadius + 'px' : undefined, transform: component.rotation ? 'rotate(' + component.rotation + 'deg)' : undefined, boxShadow: component.elevation ? '0 ' + component.elevation / 2 + 'px ' + component.elevation + 'px #0003' : undefined, boxSizing: 'border-box', overflow: component.cornerRadius ? 'hidden' : undefined }}
         onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); if (component.kind !== 'button') handlePreviewComponentClick(component) }}
         onContextMenu={(event) => { event.preventDefault(); handlePreviewComponentEvent(component, 'onLongClick') }}
         onDragOver={isLayout ? (event) => { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy' } : undefined}
@@ -1196,7 +1265,7 @@ function App() {
       >
         {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize, background: component.background }}>{displayText}</div>}
         {component.kind === 'button' && <button disabled={!enabled} className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); handlePreviewComponentClick(component) }}>{displayText}</button>}
-        {component.kind === 'input' && <input disabled={!enabled} className="screen-input-component" placeholder={component.hint || 'Enter text...'} value={previewComponentText[component.id] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onItemSelected', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
+        {component.kind === 'input' && <input disabled={!enabled} className="screen-input-component" placeholder={previewComponentHints[component.id] ?? component.hint || 'Enter text...'} value={previewComponentText[component.id] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onItemSelected', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
         {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor, background: component.background }}><ImageIcon size={18} /> {component.text}</div>}
         {component.kind === 'container' && <div className="screen-layout-placeholder container-placeholder" style={{ color: component.textColor, background: component.background }}><strong>{component.text || 'Container'}</strong><div className="nested-children">{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop components inside</span>}</div></div>}
         {component.kind === 'row' && <div className="screen-layout-placeholder row-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into row</span>}</div>}
