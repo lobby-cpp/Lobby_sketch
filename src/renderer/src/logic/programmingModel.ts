@@ -1,5 +1,6 @@
 export type BlockValueType = 'any' | 'void' | 'string' | 'number' | 'boolean' | 'component' | 'view' | 'list' | 'map'
 import { androidExtraBlocks, androidExtraComponents, androidExtraEventGroups, androidExtraEvents, androidExtraPalettes } from './androidCatalog'
+import type { LogicNode, ScreenEvent } from './eventRuntime'
 export type BlockKind = 'statement' | 'value' | 'event'
 export type BlockInputKind = 'field' | 'value' | 'statement'
 export type EventOwnerKind = 'activity' | 'widget' | 'component' | 'custom'
@@ -372,6 +373,148 @@ export const createBlockInstance = (definition: BlockDefinition): BlockInstance 
   y: 80,
   mutation: {}
 })
+
+
+const blockDefinition = (model: ProgrammingProjectModel, id: string): BlockDefinition | undefined =>
+  model.blockDefinitions.find((definition) => definition.id === id)
+
+const literalBlock = (model: ProgrammingProjectModel, value: string, type: 'string' | 'number' | 'boolean' = 'string'): BlockInstance | null => {
+  const id = type === 'number' ? 'number-literal' : type === 'boolean' ? 'boolean-literal' : 'text-literal'
+  const definition = blockDefinition(model, id)
+  if (!definition) return null
+  const instance = createBlockInstance(definition)
+  instance.fields.value = value
+  return instance
+}
+
+const attachValue = (model: ProgrammingProjectModel, instance: BlockInstance, inputId: string, value: string, type: 'string' | 'number' | 'boolean' = 'string', blocks: Record<string, BlockInstance> = {}) => {
+  const literal = literalBlock(model, value, type)
+  if (literal) {
+    blocks[literal.id] = literal
+    instance.inputs[inputId] = literal.id
+  }
+  return literal
+}
+
+const nodeToBlock = (model: ProgrammingProjectModel, node: LogicNode, blocks: Record<string, BlockInstance>): BlockInstance | null => {
+  const numeric = (value: string) => /^-?\d+(?:\.\d+)?$/.test(value.trim())
+  if (node.type === 'message') {
+    const definition = blockDefinition(model, 'text-show-message')
+    const instance = definition ? createBlockInstance(definition) : null
+    if (instance) attachValue(model, instance, 'message', node.message || 'Button clicked!', 'string', blocks)
+    return instance
+  }
+  if (node.type === 'set-variable') {
+    const definition = blockDefinition(model, 'variables-set')
+    const instance = definition ? createBlockInstance(definition) : null
+    if (instance) {
+      instance.fields.name = node.variableName || 'myVariable'
+      attachValue(model, instance, 'value', node.value, numeric(node.value) ? 'number' : 'string', blocks)
+    }
+    return instance
+  }
+  if (node.type === 'set-text') {
+    const definition = blockDefinition(model, 'view-set-text')
+    const instance = definition ? createBlockInstance(definition) : null
+    if (instance) {
+      instance.fields.view = node.targetComponentId
+      attachValue(model, instance, 'text', node.value, 'string', blocks)
+    }
+    return instance
+  }
+  if (node.type === 'set-visibility') {
+    const definition = blockDefinition(model, 'android-view-set-visibility')
+    const instance = definition ? createBlockInstance(definition) : null
+    if (instance) {
+      instance.fields.view = node.targetComponentId
+      instance.fields.visibility = node.value === 'gone' ? 'View.GONE' : 'View.VISIBLE'
+    }
+    return instance
+  }
+  if (node.type === 'set-enabled') {
+    const definition = blockDefinition(model, 'android-view-set-enabled')
+    const instance = definition ? createBlockInstance(definition) : null
+    if (instance) {
+      instance.fields.view = node.targetComponentId
+      attachValue(model, instance, 'enabled', node.value !== 'false' ? 'true' : 'false', 'boolean', blocks)
+    }
+    return instance
+  }
+  if (node.type === 'condition') {
+    const definition = blockDefinition(model, 'control-if-else')
+    const instance = definition ? createBlockInstance(definition) : null
+    if (instance) attachValue(model, instance, 'condition', 'true', 'boolean', blocks)
+    return instance
+  }
+  return null
+}
+
+const buildBlockChain = (
+  model: ProgrammingProjectModel,
+  event: ScreenEvent,
+  nodeIds: string[],
+  blocks: Record<string, BlockInstance>
+): { headId: string | null; tailId: string | null } => {
+  let headId: string | null = null
+  let tailId: string | null = null
+  const nodeBlockIds = new Map<string, string>()
+  for (const nodeId of nodeIds) {
+    const node = event.nodes.find((item) => item.id === nodeId)
+    if (!node || node.type === 'event' || nodeBlockIds.has(nodeId)) continue
+    let instance = nodeToBlock(model, node, blocks)
+    if (!instance) continue
+    if (node.type === 'condition') {
+      const trueTarget = event.edges.find((edge) => edge.from === node.id && edge.port === 'true')?.to
+      const falseTarget = event.edges.find((edge) => edge.from === node.id && edge.port === 'false')?.to
+      const trueId = trueTarget ? (nodeBlockIds.get(trueTarget) ?? buildBlockChain(model, event, [trueTarget], blocks).headId) : null
+      const falseId = falseTarget ? (nodeBlockIds.get(falseTarget) ?? buildBlockChain(model, event, [falseTarget], blocks).headId) : null
+      if (trueId) {
+        instance.inputs.then = trueId
+        if (trueTarget) nodeBlockIds.set(trueTarget, trueId)
+      }
+      if (falseId) {
+        instance.inputs.otherwise = falseId
+        if (falseTarget) nodeBlockIds.set(falseTarget, falseId)
+      }
+    }
+    blocks[instance.id] = instance
+    nodeBlockIds.set(node.id, instance.id)
+    if (!headId) headId = instance.id
+    if (tailId) blocks[tailId].nextId = instance.id
+    tailId = instance.id
+  }
+  return { headId, tailId }
+}
+
+export const migrateLegacyScreenEvents = (
+  model: ProgrammingProjectModel,
+  screenId: string,
+  events: ScreenEvent[]
+): ProgrammingProjectModel => {
+  const activity = model.activities[screenId]
+  if (!activity || activity.eventInstances.length > 0 || events.length === 0) return model
+  const blocks: Record<string, BlockInstance> = { ...activity.blocks }
+  const eventInstances: EventInstance[] = [...activity.eventInstances]
+  for (const event of events) {
+    const definition = model.eventDefinitions.find((item) => item.name === event.trigger)
+      ?? (event.componentId ? model.eventDefinitions.find((item) => item.id === 'widget-on-click') : model.eventDefinitions.find((item) => item.id === 'activity-on-create'))
+    if (!definition) continue
+    const chain = buildBlockChain(model, event, event.nodes.filter((node) => node.type !== 'event').map((node) => node.id), blocks)
+    let rootId = chain.headId
+    if (!rootId) {
+      const fallbackDefinition = blockDefinition(model, 'text-show-message')
+      const fallback = fallbackDefinition ? createBlockInstance(fallbackDefinition) : null
+      if (fallback) {
+        attachValue(model, fallback, 'message', 'Legacy event migrated to blocks.', 'string', blocks)
+        blocks[fallback.id] = fallback
+        rootId = fallback.id
+      }
+    }
+    if (rootId) eventInstances.push({ id: makeId('event-instance'), eventDefinitionId: definition.id, ownerId: event.componentId || screenId, rootBlockId: rootId })
+  }
+  if (eventInstances.length === activity.eventInstances.length) return model
+  return { ...model, activities: { ...model.activities, [screenId]: { ...activity, eventInstances, blocks } } }
+}
 
 const normalizeStringArray = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 

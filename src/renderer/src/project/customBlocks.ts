@@ -1,4 +1,3 @@
-import type { LogicNodeType } from '../logic/graph'
 import { makeId } from './ids'
 
 export type CustomBlockInputKey =
@@ -24,7 +23,7 @@ export interface CustomBlockInputDefinition {
   options?: string[]
 }
 
-export type CustomBlockActionType = Exclude<LogicNodeType, 'event'>
+export type CustomBlockActionType = 'message' | 'navigate' | 'set-variable' | 'condition' | 'set-text' | 'get-text' | 'set-visibility' | 'set-enabled'
 
 export interface CustomLogicBlockDefinition {
   id: string

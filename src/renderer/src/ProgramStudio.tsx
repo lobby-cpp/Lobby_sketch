@@ -853,7 +853,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   return (
     <section className="program-studio page-enter">
       <div className="ps-heading">
-        <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Sketchware Logic Builder</h2><p>This is the primary logic editor: attach an event, add palette blocks, and compile them into this Activity's Java callbacks. Legacy Graph is kept only for older projects.</p></div>
+        <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Sketchware Logic Builder</h2><p>This is the primary logic editor: attach an event, add palette blocks, and compile them into this Activity's Java callbacks.</p></div>
         <div className="ps-heading-actions">
           <div className="ps-heading-meta"><span>{model.palettes.length} palettes</span><span>{model.blockDefinitions.length} blocks</span><span>{model.componentDefinitions.length} components</span></div>
           <div className="ps-heading-actions-row"><button className="ps-primary" onClick={onOpenGeneratedCode}><FileCode2 size={14}/> View generated Java</button><label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label></div>

@@ -1,4 +1,4 @@
-import type { LogicEventTrigger, ScreenEvent } from '../logic/graph'
+import type { LogicEventTrigger, ScreenEvent } from '../logic/eventRuntime'
 import type { ProgrammingProjectModel } from '../logic/programmingModel'
 import { createDefaultProgrammingModel } from '../logic/programmingModel'
 import type { CustomLogicBlockDefinition } from './customBlocks'

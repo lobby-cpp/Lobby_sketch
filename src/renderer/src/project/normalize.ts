@@ -1,4 +1,4 @@
-import { componentTriggers } from '../logic/graph'
+import { componentTriggers } from '../logic/eventRuntime'
 import { isComponentKind, makeInsets, type ScreenComponent } from './model'
 import { makeId } from './ids'
 import { normalizeAssets } from './assets'
