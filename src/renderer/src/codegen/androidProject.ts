@@ -1336,8 +1336,7 @@ GRADLE_HOME="$GRADLE_BASE/gradle-$GRADLE_VERSION"
 if [ ! -x "$GRADLE_HOME/bin/gradle" ]; then
   echo "Downloading Gradle $GRADLE_VERSION for the first build..."
   mkdir -p "$GRADLE_BASE"
-  TMP_DIR="$TMPDIR"
-  if [ -z "$TMP_DIR" ]; then TMP_DIR="/tmp"; fi
+  TMP_DIR="${TMPDIR:-/tmp}"
   ARCHIVE="$TMP_DIR/lobbydroid-gradle-$GRADLE_VERSION.zip"
   curl -fL "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$ARCHIVE"
   unzip -q -o "$ARCHIVE" -d "$GRADLE_BASE"
