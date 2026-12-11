@@ -45,9 +45,29 @@ activity.blocks = {
     definitionId: 'variables-set',
     fields: { name: 'lastMessage' },
     inputs: { value: 'stored-value' },
-    nextId: 'save-preference',
+    nextId: 'show-toast',
     x: 500,
     y: 250,
+    mutation: {}
+  },
+  'show-toast': {
+    id: 'show-toast',
+    definitionId: 'text-show-message',
+    fields: {},
+    inputs: { message: 'toast-message' },
+    nextId: 'save-preference',
+    x: 560,
+    y: 250,
+    mutation: {}
+  },
+  'toast-message': {
+    id: 'toast-message',
+    definitionId: 'text-literal',
+    fields: { value: 'Toast context compiles' },
+    inputs: {},
+    nextId: null,
+    x: 600,
+    y: 390,
     mutation: {}
   },
   'save-preference': {
@@ -260,6 +280,7 @@ const expectedJava = [
   'chatInput.setText("Updated from a typed block");',
   'AppState.setVariable("lastMessage", String.valueOf("Remember this message"));',
   'AppState.initialize(this);',
+  'android.widget.Toast.makeText(MainActivity.this, "Toast context compiles", android.widget.Toast.LENGTH_SHORT).show();',
   'preferences1 = getSharedPreferences("lobbydroid_preferences", MODE_PRIVATE);',
   'clipboard1 = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);',
   'preferences1.edit().putString("message", "Remember this message").apply();',
