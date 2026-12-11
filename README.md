@@ -4,24 +4,23 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 ## Current status
 
-**Milestone 1.2 — Custom Events, Typed Blocks & Java Source Quality**
+**Milestone 1.2 — Typed Logic Builder, device preview & Android export**
 - React + TypeScript application powered by Vite (no Electron runtime)
 - Persistent workspace containing multiple projects and screens
 - Visual component palette with Text, Button, Input, Image, Container, Row, Column, Switch, Checkbox, Radio Button, Spinner, Progress Bar, Seek Bar, hierarchy outline, and editable widget properties
 - Expanded component inspector with Android view IDs, width and height, per-side padding and margins, layout weight, visibility, enabled state, alpha, elevation, corner radius, and rotation
-- Save a selected component tree as a reusable project widget; saved widget templates can be inserted again and preserve their nested components and component event flows
-- Create named custom events/listeners by mapping them to Android component callbacks such as click, long-click, text-changed, and checked-changed; attach their event flows to screen components
-- Create reusable project logic blocks from supported actions; their input sockets are typed as text, numbers, booleans, components, screens, or choices, and each block instance exposes those inputs in the inspector
+- Save a selected component tree as a reusable project widget; saved widget templates can be inserted again with fresh component IDs
+- Define Activity and widget event groups, callback definitions, and listener templates; attach compatible events to a screen's typed workspace
+- Create and edit block definitions with typed value and statement sockets, organize categories, and create reusable project-wide procedures in Collections
 - Event flows for Activity lifecycle callbacks (`onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`, and others) and component events (`onClick`, `onLongClick`, `onTextChanged`, `onCheckedChanged`)
-- Component logic blocks for setting and reading text, changing visibility and enabled state, persistent project variables, conditions, messages, and navigation
-- Live designer interactions for text inputs and common controls; lifecycle event flows run in the in-browser screen preview
-- Extensible per-screen node graph logic editor with draggable nodes, direct connections, conditions, minimap, panning, multi-select, copy/paste, and auto-arrangement
+- Typed Android blocks for view operations, persistent variables, text and math, collections, preferences, clipboard access, and device services
+- Live designer interactions for text inputs and common controls; supported typed lifecycle and widget events run in the in-browser preview
 - Live Android source preview for generated Java activities, XML layouts, manifest, and Gradle build files
 - Export complete Android Studio/Gradle project as a ZIP
 - Gradle project files target Android API 36 and use Android Gradle Plugin 8.13.2 and Gradle 8.13; use JDK 17–23 to run Gradle (JDK 17 recommended)
-- Generated Windows PowerShell SDK setup script downloads Google's Android command-line tools and installs Platform Tools, Android API 36, and Build Tools 35.0.0
+- Generated Windows PowerShell SDK setup script downloads Google's Android command-line tools and installs Platform Tools, Android API 36, and Build Tools 35.0.0; it resolves the project folder from its own script path
 - Android SDK page can inspect a user-selected SDK root folder and reports installed platforms, build tools, platform tools, and command-line tools
-- Backward-compatible loading of older LobbyDroid project formats
+- Backward-compatible import of older LobbyDroid project layouts and screen data; retired graph workflows are discarded rather than restored
 - Automatic browser-local persistence and portable LobbyDroid JSON backups
 
 ## Android project export
@@ -103,7 +102,7 @@ Browser-local data is not a substitute for a backup. Export important projects r
 
 ## Project structure
 
-- `src/renderer/src/logic/` — extensible visual graph data model and execution engine
+- `src/renderer/src/logic/` — typed block catalog, event triggers, device display presets, and browser preview interpreter
 - `src/renderer/src/codegen/` — Android Java/XML/Gradle source generation and ZIP export
 - `src/renderer/src/sdk/` — browser-selected Android SDK folder inspection and persistence
 - `src/renderer/` — React application and HTML entry point
