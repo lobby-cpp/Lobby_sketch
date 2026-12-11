@@ -279,12 +279,12 @@ export const createDefaultProgrammingModel = (activityIds: Array<{ id: string; n
       input('message', 'Message', 'value', 'string', 'Hello from LobbyDroid')
     ], 'android.widget.Toast.makeText(this, {{message}}, android.widget.Toast.LENGTH_SHORT).show();', undefined, ['android.widget.Toast']),
     block('variables-set', 'variables.set', 'variables', 'set variable', 'statement', '#E58A42', 'set %name to %value', [
-      input('name', 'Variable name', 'field', 'any', 'myVariable'),
+      input('name', 'Variable name', 'field', 'string', 'myVariable'),
       input('value', 'Value', 'value', 'any', '""')
-    ], '{{variableType}} {{name}} = {{value}};'),
+    ], 'AppState.setVariable({{name}}, String.valueOf({{value}}));', undefined, ['AppState']),
     block('variables-get', 'variables.get', 'variables', 'get variable', 'value', '#E58A42', 'get %name', [
-      input('name', 'Variable name', 'field', 'any', 'myVariable')
-    ], '{{name}}', 'any'),
+      input('name', 'Variable name', 'field', 'string', 'myVariable')
+    ], 'AppState.getVariable({{name}})', 'string', ['AppState']),
     block('view-set-text', 'view.setText', 'view', 'set text', 'statement', '#12A88C', 'set text of %view to %text', [
       input('view', 'View', 'field', 'view', 'textView1'),
       input('text', 'Text', 'value', 'string', 'Hello')
