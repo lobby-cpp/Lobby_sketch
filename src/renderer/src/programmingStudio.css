@@ -208,3 +208,9 @@
 .ps-instance>header strong{flex:1;min-width:0}
 .ps-instance-remove{display:inline-flex;align-items:center;justify-content:center;flex:0 0 25px;width:25px;height:23px;border:1px solid #553842;border-radius:4px;background:#2b1d26;color:#e0a2ad;cursor:pointer}
 .ps-instance-remove:hover{border-color:#a85d6d;background:#3b222d;color:#ffd5dc}
+
+
+.ps-workspace-palette-select{display:grid;gap:5px;padding:2px 0 5px;min-width:0}
+.ps-workspace-palette-select>span{font-size:8px;font-weight:800;letter-spacing:.08em;color:#9694a6}
+.ps-workspace-palette-select select{width:100%;min-width:0;height:34px;padding:0 9px;border:1px solid #454654;border-radius:6px;background:#20212b;color:#f1eff8;font:inherit;font-size:10px;outline:none}
+.ps-workspace-palette-select select:focus{border-color:#9872dc;box-shadow:0 0 0 2px #9872dc33}
