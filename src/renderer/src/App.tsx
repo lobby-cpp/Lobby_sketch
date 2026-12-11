@@ -272,6 +272,7 @@ function App() {
   const [selectedDeviceId, setSelectedDeviceId] = useState('pixel-8')
   const deviceStageRef = useRef<HTMLDivElement | null>(null)
   const [deviceStageWidth, setDeviceStageWidth] = useState(0)
+  const [previewZoom, setPreviewZoom] = useState(100)
   const [componentSearch, setComponentSearch] = useState('')
   const [importError, setImportError] = useState('')
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
@@ -294,8 +295,9 @@ function App() {
     : 0.53
   const deviceBaseWidth = Math.round(selectedDevice.viewportWidth * deviceScale)
   const deviceBaseHeight = Math.round(selectedDevice.viewportHeight * deviceScale)
-  const deviceFrameStyle = { width: deviceBaseWidth, height: deviceBaseHeight }
-  const deviceFrameViewportStyle = { width: deviceBaseWidth, height: deviceBaseHeight }
+  const deviceZoomFactor = previewZoom / 100
+  const deviceFrameStyle = { width: deviceBaseWidth, height: deviceBaseHeight, transform: 'scale(' + deviceZoomFactor + ')', transformOrigin: 'top left' }
+  const deviceFrameViewportStyle = { width: Math.round(deviceBaseWidth * deviceZoomFactor), height: Math.round(deviceBaseHeight * deviceZoomFactor) }
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
   const activeProgramState = activeProjectRecord?.programming?.activities[activeScreen?.id ?? '']
@@ -1115,7 +1117,7 @@ function App() {
               </div>
 
               <div className="canvas-area">
-                <div className="canvas-toolbar"><span>{(activeScreen?.name ?? 'MainActivity').toUpperCase()}.XML</span><div><button className="preview-back-button" onClick={goBackInPreview} disabled={previewHistory.length === 0}><ArrowLeft size={12} /> Back</button><label className="device-select" aria-label="Phone display">
+                <div className="canvas-toolbar"><span>{(activeScreen?.name ?? 'MainActivity').toUpperCase()}.XML</span><div className="canvas-toolbar-controls"><button className="preview-back-button" onClick={goBackInPreview} disabled={previewHistory.length === 0}><ArrowLeft size={12} /> Back</button><label className="preview-zoom-control"><span>ZOOM</span><input type="range" min="50" max="200" step="5" value={previewZoom} aria-label="Preview zoom" onChange={(event) => setPreviewZoom(Number(event.target.value))} /><output>{previewZoom}%</output></label><button className="preview-zoom-reset" onClick={() => setPreviewZoom(100)} disabled={previewZoom === 100}>Fit</button><label className="device-select" aria-label="Phone display">
                     <Smartphone size={13} />
                     <select value={selectedDeviceId} onChange={(event) => setSelectedDeviceId(event.target.value)}>
                       {phoneDisplayPresets.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
