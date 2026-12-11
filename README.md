@@ -13,7 +13,7 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 - Create named custom events/listeners by mapping them to Android component callbacks such as click, long-click, text-changed, and checked-changed; attach their event flows to screen components
 - Create reusable project logic blocks from supported actions; their input sockets are typed as text, numbers, booleans, components, screens, or choices, and each block instance exposes those inputs in the inspector
 - Event flows for Activity lifecycle callbacks (`onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`, and others) and component events (`onClick`, `onLongClick`, `onTextChanged`, `onCheckedChanged`)
-- Component logic blocks for setting and reading text, changing visibility and enabled state, project variables, conditions, messages, and navigation
+- Component logic blocks for setting and reading text, changing visibility and enabled state, persistent project variables, conditions, messages, and navigation
 - Live designer interactions for text inputs and common controls; lifecycle event flows run in the in-browser screen preview
 - Extensible per-screen node graph logic editor with draggable nodes, direct connections, conditions, minimap, panning, multi-select, copy/paste, and auto-arrangement
 - Live Android source preview for generated Java activities, XML layouts, manifest, and Gradle build files
@@ -40,7 +40,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 The setup script checks for a supported JDK (17 through 23; JDK 17 recommended), downloads Google's official Android command-line tools if needed, installs Android SDK Platform 36, Platform Tools, and Build Tools 35.0.0, and writes a machine-specific `local.properties` file. Review the generated sources and build output before using the APK for release.
 
-Generated image components are currently placeholders. Variables are currently held in process memory. The event graph currently supports the documented blocks and triggers. Acyclic event graphs are emitted as readable Java statements and nested `if / else` blocks; a graph containing a loop uses a guarded node-dispatch loop to preserve its cycle behavior. Advanced Android services, permissions, background work, and the full Android widget API remain future work.
+Generated image components are currently placeholders. App variables are shared across Activities and persisted locally with Android SharedPreferences. The event graph currently supports the documented blocks and triggers. Acyclic event graphs are emitted as readable Java statements and nested `if / else` blocks; a graph containing a loop uses a guarded node-dispatch loop to preserve its cycle behavior. Advanced Android services, permissions, background work, and the full Android widget API remain future work.
 
 
 ## Widgets and event programming
@@ -55,7 +55,7 @@ Use **My Events & Listeners** in the Logic Builder to define a named event and c
 
 Use **Create a Typed Block** to save a reusable block based on one of the supported logic actions. LobbyDroid derives a typed input schema for that action (including component and screen selectors where relevant). Insert the block from **My Blocks**; its configured values are stored on the node and generated using the underlying supported action. These are reusable visual action templates, not arbitrary user-supplied Java source or a general-purpose custom runtime API.
 
-Component event and lifecycle behavior is still an evolving runtime: advanced Android services, permissions, background work, data persistence, and the complete Android widget API are not yet implemented.
+Component event and lifecycle behavior is still an evolving runtime: the full Android widget API and more advanced background-work patterns are not yet implemented. SharedPreferences is available for persistent key/value state; apps that need structured databases or cloud synchronization still need app-specific setup.
 
 
 ### Component properties and reusable widgets
