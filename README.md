@@ -78,6 +78,14 @@ The browser cannot silently install SDK packages, read an unrestricted absolute 
 
 To build the LobbyDroid web application, run `npm install`, `npm run typecheck`, and `npm run build`.
 
+To validate generated Android project files locally, run:
+
+```bash
+npm run test:android-export -- .tmp/android-export-smoke
+```
+
+The GitHub Actions workflow also generates a sample Android project and compiles its debug APK with JDK 17 and Android SDK Platform 36.
+
 ## Development
 
 ```bash
