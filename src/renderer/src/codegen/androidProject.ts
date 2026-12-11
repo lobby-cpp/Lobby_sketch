@@ -1614,7 +1614,7 @@ Open this folder as an existing project. Android Studio will sync the Gradle pro
 
 - Generated Java and XML are a starting point and should be reviewed before release.
 - Image components are emitted as visual placeholders until image assets are supported by the exporter.
-- App variables currently live in process memory; persistent storage and a broader Android component runtime are planned.
+- App variables are persisted locally with Android SharedPreferences. Structured databases and cloud synchronization require additional app-specific setup.
 - The first build downloads the Gradle distribution and Android Gradle Plugin dependencies.
 `)
 
