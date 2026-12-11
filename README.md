@@ -20,7 +20,7 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 - Gradle project files target Android API 36 and use Android Gradle Plugin 8.13.2 and Gradle 8.13; use JDK 17–23 to run Gradle (JDK 17 recommended)
 - Generated Windows PowerShell SDK setup script downloads Google's Android command-line tools and installs Platform Tools, Android API 36, and Build Tools 35.0.0; it resolves the project folder from its own script path
 - Android SDK page can inspect a user-selected SDK root folder and reports installed platforms, build tools, platform tools, and command-line tools
-- Backward-compatible import of older LobbyDroid project layouts and screen data; retired graph workflows are discarded rather than restored
+- Backward-compatible import of older LobbyDroid project layouts and screen data; old graph records are retained as archived, non-executable metadata for possible future migration
 - Automatic browser-local persistence and portable LobbyDroid JSON backups
 
 ## Android project export
@@ -48,7 +48,7 @@ The Designer provides standard controls including Text, Button, Input, Image, Sw
 
 Open **Logic Builder** to create either an Activity lifecycle event or a component event. Lifecycle events include `onCreate`, `onStart`, `onRestart`, `onResume`, `onPause`, `onStop`, `onDestroy`, and `onBackPressed`. Component events include `onClick`, `onLongClick`, `onTextChanged`, and `onCheckedChanged` (the available interactions depend on the widget type).
 
-Event workspaces in Logic Builder are composed from typed statement and value blocks. Connect compatible value inputs and nested statement sockets to define execution order. Existing projects are restored without the retired graph data; continue editing their behavior in the typed Logic Builder.
+Event workspaces in Logic Builder are composed from typed statement and value blocks. Connect compatible value inputs and nested statement sockets to define execution order. Existing projects keep old graph records as archived, non-executable metadata; rebuild active event behavior in the typed Logic Builder.
 
 Use the **Events** section to define and organize event callbacks. The **Workspace** section lets you attach an event to the current Activity or a compatible widget, then create its typed block stack.
 
