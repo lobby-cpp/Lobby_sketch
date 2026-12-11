@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowDown, ArrowUp, Blocks, Braces, ChevronRight, Component as ComponentIcon,
   FileCode2, Layers3, Plus, Save, Trash2, Upload, Workflow, X
@@ -123,6 +123,11 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   const activity: ActivityProgrammingState = model.activities[activityId] ?? {
     activityId, componentInstances: [], eventInstances: [], blocks: {}
   }
+  useEffect(() => {
+    if (!model.palettes.some((item) => item.id === selectedPaletteId)) {
+      setSelectedPaletteId(model.palettes[0]?.id ?? '')
+    }
+  }, [model.palettes, selectedPaletteId])
   const selectedPalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
   const visibleWorkspacePalettes = model.palettes
     .filter((palette) => palette.name.toLowerCase().includes(workspacePaletteSearch.toLowerCase()))
@@ -1001,23 +1006,6 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
 
       {section === 'workspace' && <div className="ps-workspace">
         <aside className="ps-workspace-sidebar">
-          <div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
-          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}>
-            <b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b>
-            <small>{instance.ownerId}</small>
-            <span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span>
-          </button>)}
-          <div className="ps-attach-row vertical">
-            <select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); setEventOwnerToAdd(''); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}>
-              <option value="">Choose event definition…</option>
-              {model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-            {selectedEventOwnerOptions.length > 0 && <select value={eventOwnerToAdd} onChange={(event) => setEventOwnerToAdd(event.target.value)}>
-              <option value="">Choose event owner…</option>
-              {selectedEventOwnerOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>}
-            <button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button>
-          </div>
           <div className="ps-divider" />
           <div className="ps-panel-heading">PALETTES <small>{model.palettes.length}</small></div>
           {model.palettes.length < 100 && <div className="ps-catalog-prompt"><b>Full Sketchware catalog not loaded</b><span>Import block.json, palette.json, component.json, events.json and listeners.json using the button above to load the full palette and block library.</span></div>}
@@ -1045,6 +1033,24 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
               </details>
             })}
             {visibleWorkspacePalettes.length === 0 && <div className="ps-empty-note">No matching categories.</div>}
+          </div>
+          <div className="ps-divider" />
+          <div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
+          {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}>
+            <b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b>
+            <small>{instance.ownerId}</small>
+            <span className="ps-event-remove" onClick={(event) => { event.stopPropagation(); deleteEventInstance(instance.id) }} title="Remove event"><Trash2 size={12} /></span>
+          </button>)}
+          <div className="ps-attach-row vertical">
+            <select value={eventToAdd} onChange={(event) => { setEventToAdd(event.target.value); setEventOwnerToAdd(''); const definition = model.eventDefinitions.find((item) => item.id === event.target.value); if (definition) selectEventDefinition(definition) }}>
+              <option value="">Choose event definition…</option>
+              {model.eventDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            {selectedEventOwnerOptions.length > 0 && <select value={eventOwnerToAdd} onChange={(event) => setEventOwnerToAdd(event.target.value)}>
+              <option value="">Choose event owner…</option>
+              {selectedEventOwnerOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>}
+            <button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button>
           </div>
           <div className="ps-empty-note">Choose a palette, then click a block to add it to the selected event. Statement blocks append to the stack; value blocks attach to the next compatible empty input.</div>
         </aside>
