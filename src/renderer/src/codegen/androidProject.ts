@@ -1225,7 +1225,7 @@ if (-not $javaExecutable) {
     if ($javaCommand -and $javaCommand.Source) { $javaExecutable = $javaCommand.Source }
 }
 if (-not $javaExecutable) {
-    throw "A JDK is required. Set JAVA_HOME to the JDK folder (the folder containing bin\java.exe), or add its bin folder to PATH. LobbyDroid's Gradle 8.13 build requires JDK 17 through 23; JDK 17 is recommended."
+    throw "A JDK is required. Set JAVA_HOME to the JDK folder (the folder containing bin\\java.exe), or add its bin folder to PATH. LobbyDroid's Gradle 8.13 build requires JDK 17 through 23; JDK 17 is recommended."
 }
 
 $versionText = (& $javaExecutable -version 2>&1 | Out-String)
