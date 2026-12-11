@@ -1209,9 +1209,15 @@ function App() {
       componentVisibility: previewComponentVisibility,
       componentEnabled: previewComponentEnabled
     }) : null
-    const typedTrigger = trigger === 'onItemSelected' && (component.kind === 'input' || component.kind === 'autoComplete')
+    const typedTrigger: string = component.kind === 'input' && trigger === 'onItemSelected'
       ? 'onTextChanged'
-      : trigger
+      : component.kind === 'autoComplete' && trigger === 'onProgressChanged'
+        ? 'onTextChanged'
+        : component.kind === 'spinner' && trigger === 'onTextChanged'
+          ? 'onItemSelected'
+          : component.kind === 'seekbar' && trigger === 'onTextChanged'
+            ? 'onProgressChanged'
+            : trigger
     if (activeScreen) runPreviewTypedEvents(activeScreen, typedTrigger, component.id, {
       variables: graphResult?.variables ?? activeProjectRecord?.variables ?? {},
       componentText: graphResult?.componentText ?? nextText,
