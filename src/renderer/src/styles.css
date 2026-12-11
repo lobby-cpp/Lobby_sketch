@@ -233,9 +233,6 @@
 .screen-switch input:disabled+i{opacity:.45}
 .screen-control-label input[type=checkbox],.screen-control-label input[type=radio]{accent-color:#795bd3}
 .screen-control-label select,.screen-input-component{min-width:0;max-width:100%}
-.graph-event-list{max-height:245px;overflow:auto}
-.graph-event{min-height:34px}
-.graph-event span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* Component property editor and reusable widget palette */
 .selected-component-heading{align-items:center;gap:8px}
