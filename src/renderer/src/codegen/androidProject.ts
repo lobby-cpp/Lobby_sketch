@@ -993,7 +993,11 @@ const activitySource = (
 
   if (eventMethods.length > 0 || programMethods.length > 0 || helperClasses.length > 0) source.push('', ...[...eventMethods, ...programMethods, ...helperClasses].flatMap((method) => ['', ...method.split('\n')]))
   source.push('}')
-  return source.join('\n')
+  // Typed blocks can be inlined into anonymous listeners, where `this` is the listener rather than the Activity.
+  return source.join('\n').replace(
+    /android\\.widget\\.Toast\\.makeText\\(this,/g,
+    'android.widget.Toast.makeText(' + className + '.this,'
+  )
 }
 
 const buildEventMethod = (
