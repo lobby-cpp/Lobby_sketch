@@ -908,6 +908,7 @@ const activitySource = (
     '    @Override',
     '    protected void onCreate(Bundle savedInstanceState) {',
     '        super.onCreate(savedInstanceState);',
+    '        AppState.initialize(this);',
     '        setContentView(R.layout.activity_' + safeResourceName(screen.id) + ');'
   ]
   const viewVariableNames = new Set<string>()
@@ -1018,7 +1019,7 @@ const buildEventMethod = (
       lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
     } else if (node.type === 'set-variable') {
       const variableName = (node.variableName ?? '').trim()
-      if (variableName) lines.push('                    AppState.variables.put(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
+      if (variableName) lines.push('                    AppState.setVariable(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
       lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
     } else if (node.type === 'set-text') {
       const targetId = componentIds.get(node.targetComponentId ?? '')
@@ -1032,10 +1033,10 @@ const buildEventMethod = (
       const variableName = (node.variableName ?? '').trim()
       if (targetId && variableName) {
         lines.push('                    View __source = findViewById(R.id.' + targetId + ');')
-        lines.push('                    if (__source instanceof CompoundButton) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) __source).isChecked()));')
-        lines.push('                    else if (__source instanceof TextView) AppState.variables.put(' + javaString(variableName) + ', ((TextView) __source).getText().toString());')
-        lines.push('                    else if (__source instanceof SeekBar) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((SeekBar) __source).getProgress()));')
-        lines.push('                    else if (__source instanceof Spinner) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((Spinner) __source).getSelectedItem()));')
+        lines.push('                    if (__source instanceof CompoundButton) AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((CompoundButton) __source).isChecked()));')
+        lines.push('                    else if (__source instanceof TextView) AppState.setVariable(' + javaString(variableName) + ', ((TextView) __source).getText().toString());')
+        lines.push('                    else if (__source instanceof SeekBar) AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((SeekBar) __source).getProgress()));')
+        lines.push('                    else if (__source instanceof Spinner) AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((Spinner) __source).getSelectedItem()));')
       }
       lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
     } else if (node.type === 'set-visibility' || node.type === 'set-enabled') {
@@ -1136,7 +1137,7 @@ const buildReadableEventMethod = (
       lines.push(pad + 'Toast.makeText(this, ' + javaString(node.message || 'Button clicked!') + ', Toast.LENGTH_SHORT).show();')
     } else if (node.type === 'set-variable') {
       const variableName = (node.variableName ?? '').trim()
-      if (variableName) lines.push(pad + 'AppState.variables.put(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
+      if (variableName) lines.push(pad + 'AppState.setVariable(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
     } else if (node.type === 'set-text' && componentId) {
       lines.push(pad + 'View target_' + localId + ' = findViewById(R.id.' + componentId + ');')
       lines.push(pad + 'if (target_' + localId + ' instanceof TextView) {')
@@ -1147,13 +1148,13 @@ const buildReadableEventMethod = (
       if (variableName) {
         lines.push(pad + 'View source_' + localId + ' = findViewById(R.id.' + componentId + ');')
         lines.push(pad + 'if (source_' + localId + ' instanceof CompoundButton) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) source_' + localId + ').isChecked()));')
+        lines.push(pad + '    AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((CompoundButton) source_' + localId + ').isChecked()));')
         lines.push(pad + '} else if (source_' + localId + ' instanceof TextView) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', ((TextView) source_' + localId + ').getText().toString());')
+        lines.push(pad + '    AppState.setVariable(' + javaString(variableName) + ', ((TextView) source_' + localId + ').getText().toString());')
         lines.push(pad + '} else if (source_' + localId + ' instanceof SeekBar) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((SeekBar) source_' + localId + ').getProgress()));')
+        lines.push(pad + '    AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((SeekBar) source_' + localId + ').getProgress()));')
         lines.push(pad + '} else if (source_' + localId + ' instanceof Spinner) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((Spinner) source_' + localId + ').getSelectedItem()));')
+        lines.push(pad + '    AppState.setVariable(' + javaString(variableName) + ', String.valueOf(((Spinner) source_' + localId + ').getSelectedItem()));')
         lines.push(pad + '}')
       }
     } else if ((node.type === 'set-visibility' || node.type === 'set-enabled') && componentId) {
@@ -1506,14 +1507,36 @@ ${manifestActivities}
     .join('\n')
   add(`app/src/main/java/${packagePath}/AppState.java`, `package ${packageName};
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import java.util.HashMap;
 import java.util.Map;
 
 public final class AppState {
+    private static final String PREFERENCES_NAME = "lobbydroid_app_state";
     public static final Map<String, String> variables = new HashMap<>();
+    private static SharedPreferences preferences;
 
     static {
 ${initialVariableEntries}
+    }
+
+    public static synchronized void initialize(Context context) {
+        preferences = context.getApplicationContext().getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
+        for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
+            if (entry.getValue() instanceof String) {
+                variables.put(entry.getKey(), (String) entry.getValue());
+            }
+        }
+    }
+
+    public static synchronized void setVariable(String name, String value) {
+        String safeValue = value == null ? "" : value;
+        variables.put(name, safeValue);
+        if (preferences != null) {
+            preferences.edit().putString(name, safeValue).apply();
+        }
     }
 
     public static String getVariable(String name) {
