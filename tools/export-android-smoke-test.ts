@@ -19,9 +19,19 @@ activity.blocks = {
     definitionId: 'view-set-text',
     fields: { view: 'chatInput' },
     inputs: { text: 'updated-text' },
-    nextId: null,
+    nextId: 'store-message',
     x: 300,
     y: 120,
+    mutation: {}
+  },
+  'store-message': {
+    id: 'store-message',
+    definitionId: 'variables-set',
+    fields: { name: 'lastMessage' },
+    inputs: { value: 'stored-value' },
+    nextId: null,
+    x: 500,
+    y: 250,
     mutation: {}
   },
   'updated-text': {
@@ -32,6 +42,16 @@ activity.blocks = {
     nextId: null,
     x: 80,
     y: 250,
+    mutation: {}
+  },
+  'stored-value': {
+    id: 'stored-value',
+    definitionId: 'text-literal',
+    fields: { value: 'Remember this message' },
+    inputs: {},
+    nextId: null,
+    x: 600,
+    y: 330,
     mutation: {}
   }
 }
@@ -118,12 +138,24 @@ if (!generatedActivity) {
 const expectedJava = [
   'final android.widget.EditText chatInput = findViewById(R.id.chatinput);',
   'chatInput.setText("Updated from a typed block");',
+  'AppState.setVariable("lastMessage", String.valueOf("Remember this message"));',
+  'AppState.initialize(this);',
   'setOnClickListener',
   'Generated legacy event works'
 ]
 for (const expected of expectedJava) {
   if (!generatedActivity.includes(expected)) {
     throw new Error('Generated MainActivity.java is missing expected output: ' + expected)
+  }
+}
+
+const appStateSource = generatedFiles.find((file) =>
+  file.path.endsWith('/AppState.java')
+)?.content
+if (!appStateSource) throw new Error('Android export did not generate AppState.java.')
+for (const expected of ['getSharedPreferences', 'public static synchronized void setVariable', 'edit().putString']) {
+  if (!appStateSource.includes(expected)) {
+    throw new Error('Generated AppState.java is missing persistence support: ' + expected)
   }
 }
 
