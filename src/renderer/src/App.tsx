@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react'
-import { arrangeGraphNodes, componentTriggers, createGraphEvent, createGraphNode, executeGraph, isLifecycleTrigger, lifecycleTriggers, logicNodeRegistry, logicTriggerLabels, normalizeEvents, type LogicEdge, type LogicEdgePort, type LogicEventTrigger, type LogicNode, type LogicNodeType, type ScreenEvent, type GraphExecutionContext } from './logic/graph'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react'
 import ProgramStudio from './ProgramStudio'
 import { createDefaultProgrammingModel, normalizeProgrammingModel, type ProgrammingProjectModel } from './logic/programmingModel'
+import { executeProgrammingEvents } from './logic/programmingRuntime'
+import type { LogicEventTrigger } from './logic/eventTriggers'
+import { phoneDisplayPresets } from './logic/phoneDisplays'
 import { createAndroidProjectZip, generateAndroidProject } from './codegen/androidProject'
 import { clearSavedAndroidSdk, restoreAndroidSdkFolder, selectAndroidSdkFolder, type AndroidSdkReport } from './sdk/androidSdk'
 import {
@@ -13,7 +15,7 @@ import {
   HardDrive, FileCode2, CheckCircle2, AlertCircle, RefreshCw, ExternalLink, Package
 } from 'lucide-react'
 
-type View = 'overview' | 'designer' | 'logic' | 'studio' | 'code' | 'sdk'
+type View = 'overview' | 'designer' | 'studio' | 'code' | 'sdk'
 type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer' | 'checkbox' | 'radio' | 'progress' | 'seekbar' | 'spinner' | 'datePicker' | 'timePicker' | 'calendar' | 'rating' | 'autoComplete' | 'webView' | 'videoView' | 'listView' | 'gridView' | 'recyclerView' | 'textClock' | 'scrollView' | 'horizontalScroll' | 'frame' | 'radioGroup' | 'materialButton' | 'materialCard' | 'swipeRefresh' | 'tabLayout'
 
 interface ComponentInsets { top: number; right: number; bottom: number; left: number }
@@ -112,7 +114,7 @@ interface ProjectScreen {
   id: string
   name: string
   components: ScreenComponent[]
-  events: ScreenEvent[]
+  archivedGraphEvents?: unknown[]
 }
 
 interface CustomWidgetDefinition {
@@ -120,96 +122,8 @@ interface CustomWidgetDefinition {
   name: string
   description: string
   components: ScreenComponent[]
-  events: ScreenEvent[]
+  archivedGraphEvents?: unknown[]
 }
-
-interface CustomEventDefinition {
-  id: string
-  name: string
-  description: string
-  baseTrigger: LogicEventTrigger
-}
-
-type CustomBlockInputKey =
-  | 'message'
-  | 'targetScreenId'
-  | 'variableName'
-  | 'value'
-  | 'conditionVariable'
-  | 'conditionOperator'
-  | 'conditionValue'
-  | 'targetComponentId'
-
-type CustomBlockInputType = 'text' | 'number' | 'boolean' | 'component' | 'screen' | 'choice'
-const customBlockInputKeys: CustomBlockInputKey[] = ['message', 'targetScreenId', 'variableName', 'value', 'conditionVariable', 'conditionOperator', 'conditionValue', 'targetComponentId']
-
-interface CustomBlockInputDefinition {
-  id: string
-  key: CustomBlockInputKey
-  label: string
-  type: CustomBlockInputType
-  defaultValue: string
-  options?: string[]
-}
-
-type CustomBlockActionType = Exclude<LogicNodeType, 'event'>
-
-interface CustomLogicBlockDefinition {
-  id: string
-  name: string
-  description: string
-  actionType: CustomBlockActionType
-  inputs: CustomBlockInputDefinition[]
-}
-
-const customBlockActions: CustomBlockActionType[] = [
-  'message', 'navigate', 'set-variable', 'condition',
-  'set-text', 'get-text', 'set-visibility', 'set-enabled'
-]
-
-const makeCustomBlockInputs = (actionType: CustomBlockActionType, valueType: CustomBlockInputType = 'text'): CustomBlockInputDefinition[] => {
-  const input = (key: CustomBlockInputKey, label: string, type: CustomBlockInputType, defaultValue = '', options?: string[]): CustomBlockInputDefinition =>
-    ({ id: 'input-' + key, key, label, type, defaultValue, ...(options ? { options } : {}) })
-  switch (actionType) {
-    case 'message': return [input('message', 'Message', 'text', 'Hello from my custom block')]
-    case 'navigate': return [input('targetScreenId', 'Destination screen', 'screen')]
-    case 'set-variable': return [input('variableName', 'Variable name', 'text', 'myVariable'), input('value', 'Value', valueType, valueType === 'number' ? '0' : valueType === 'boolean' ? 'true' : 'value')]
-    case 'condition': return [
-      input('conditionVariable', 'Variable', 'text', 'myVariable'),
-      input('conditionOperator', 'Comparison', 'choice', 'equals', ['equals', 'not-equals', 'contains', 'is-empty', 'not-empty']),
-      input('conditionValue', 'Compare with', 'text', 'value')
-    ]
-    case 'set-text': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Text', 'text', 'New text')]
-    case 'get-text': return [input('targetComponentId', 'Source component', 'component'), input('variableName', 'Store in variable', 'text', 'componentText')]
-    case 'set-visibility': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Visibility', 'choice', 'visible', ['visible', 'gone'])]
-    case 'set-enabled': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Enabled', 'boolean', 'true')]
-    default: return []
-  }
-}
-
-const normalizeCustomEvents = (items: unknown): CustomEventDefinition[] => Array.isArray(items)
-  ? items.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string' && componentTriggers.includes(item.baseTrigger))
-      .map((item: any) => ({ id: item.id, name: item.name, description: typeof item.description === 'string' ? item.description : '', baseTrigger: item.baseTrigger }))
-  : []
-
-const normalizeCustomBlocks = (items: unknown): CustomLogicBlockDefinition[] => Array.isArray(items)
-  ? items.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string' && customBlockActions.includes(item.actionType))
-      .map((item: any) => ({
-        id: item.id,
-        name: item.name,
-        description: typeof item.description === 'string' ? item.description : '',
-        actionType: item.actionType,
-        inputs: Array.isArray(item.inputs) ? item.inputs.filter((input: any) => input && customBlockInputKeys.includes(input.key) && typeof input.label === 'string')
-          .map((input: any) => ({
-            id: typeof input.id === 'string' ? input.id : makeId('input'),
-            key: input.key as CustomBlockInputKey,
-            label: input.label,
-            type: (['text', 'number', 'boolean', 'component', 'screen', 'choice'].includes(input.type) ? input.type : 'text') as CustomBlockInputType,
-            defaultValue: typeof input.defaultValue === 'string' ? input.defaultValue : '',
-            options: Array.isArray(input.options) ? input.options.filter((option: unknown): option is string => typeof option === 'string') : undefined
-          })) : makeCustomBlockInputs(item.actionType)
-      }))
-  : []
 
 interface LobbyProject {
   id: string
@@ -218,8 +132,7 @@ interface LobbyProject {
   screens: ProjectScreen[]
   variables: Record<string, string>
   customWidgets?: CustomWidgetDefinition[]
-  customEvents?: CustomEventDefinition[]
-  customBlocks?: CustomLogicBlockDefinition[]
+  archivedLegacyGraph?: { customEvents?: unknown; customBlocks?: unknown }
   programming?: ProgrammingProjectModel
   updatedAt: string
 }
@@ -255,11 +168,9 @@ const makeProject = (name: string, components: ScreenComponent[] = []): LobbyPro
     name,
     packageName: 'com.example.' + slug,
     updatedAt: new Date().toISOString(),
-    screens: [{ id: screenId, name: 'MainActivity', components, events: [] }],
+    screens: [{ id: screenId, name: 'MainActivity', components }],
     variables: {},
     customWidgets: [],
-    customEvents: [],
-    customBlocks: [],
     programming: createDefaultProgrammingModel([{ id: screenId, name: 'MainActivity' }])
   }
 }
@@ -272,17 +183,38 @@ const loadWorkspace = (): WorkspaceSnapshot => {
       if (Array.isArray(parsed.projects) && parsed.projects.length > 0) {
         const projects: LobbyProject[] = parsed.projects
           .filter((project: any) => project && typeof project.id === 'string' && typeof project.name === 'string' && Array.isArray(project.screens))
-          .map((project: any) => ({
-            ...project,
+          .map((project: any) => {
+            const normalizedProject = { ...project }
+            const archivedLegacyGraph = {
+              ...(Array.isArray(project.customEvents) ? { customEvents: project.customEvents } : {}),
+              ...(Array.isArray(project.customBlocks) ? { customBlocks: project.customBlocks } : {})
+            }
+            delete normalizedProject.customEvents
+            delete normalizedProject.customBlocks
+            const customWidgets = Array.isArray(project.customWidgets)
+              ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => {
+                const normalized = { ...widget }
+                if (Array.isArray(normalized.events)) normalized.archivedGraphEvents = normalized.events
+                delete normalized.events
+                return { ...normalized, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components) }
+              })
+              : []
+            return {
+            ...normalizedProject,
+            ...(Object.keys(archivedLegacyGraph).length ? { archivedLegacyGraph: { ...(project.archivedLegacyGraph ?? {}), ...archivedLegacyGraph } } : {}),
             variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
-            customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
-            customEvents: normalizeCustomEvents(project.customEvents),
-            customBlocks: normalizeCustomBlocks(project.customBlocks),
+            customWidgets,
             programming: normalizeProgrammingModel(project.programming, project.screens.filter((screen: any) => screen && typeof screen.id === 'string').map((screen: any) => ({ id: screen.id, name: screen.name }))),
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
-              .map((screen: any) => ({ ...screen, components: normalizeComponents(screen.components), events: normalizeEvents(screen.events) }))
-          }))
+              .map((screen: any) => {
+                const normalized = { ...screen }
+                if (Array.isArray(normalized.events)) normalized.archivedGraphEvents = normalized.events
+                delete normalized.events
+                return { ...normalized, components: normalizeComponents(screen.components) }
+              })
+            }
+          })
           .filter((project: LobbyProject) => project.screens.length > 0)
         if (projects.length > 0) {
           const activeProjectId = projects.some((project) => project.id === parsed.activeProjectId) ? parsed.activeProjectId! : projects[0].id
@@ -337,6 +269,10 @@ function App() {
     return project?.screens.find((screen) => screen.id === initialWorkspace.activeScreenId)?.components ?? []
   })
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(() => components[0]?.id ?? null)
+  const [selectedDeviceId, setSelectedDeviceId] = useState('pixel-8')
+  const deviceStageRef = useRef<HTMLDivElement | null>(null)
+  const [deviceStageWidth, setDeviceStageWidth] = useState(0)
+  const [previewZoom, setPreviewZoom] = useState(100)
   const [componentSearch, setComponentSearch] = useState('')
   const [importError, setImportError] = useState('')
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
@@ -344,45 +280,26 @@ function App() {
   const [previewComponentText, setPreviewComponentText] = useState<Record<string, string>>({})
   const [previewComponentVisibility, setPreviewComponentVisibility] = useState<Record<string, boolean>>({})
   const [previewComponentEnabled, setPreviewComponentEnabled] = useState<Record<string, boolean>>({})
+  const [previewComponentAlpha, setPreviewComponentAlpha] = useState<Record<string, number>>({})
+  const [previewComponentHints, setPreviewComponentHints] = useState<Record<string, string>>({})
   const startedPreviewScreens = useRef<Set<string>>(new Set())
-  const [logicEventId, setLogicEventId] = useState('')
-  const [newEventTrigger, setNewEventTrigger] = useState<LogicEventTrigger>('onCreate')
-  const [newEventComponentId, setNewEventComponentId] = useState('')
-  const [customEventName, setCustomEventName] = useState('')
-  const [customEventBaseTrigger, setCustomEventBaseTrigger] = useState<LogicEventTrigger>('onClick')
-  const [customEventDescription, setCustomEventDescription] = useState('')
-  const [customBlockName, setCustomBlockName] = useState('')
-  const [customBlockActionType, setCustomBlockActionType] = useState<CustomBlockActionType>('message')
-  const [customBlockValueType, setCustomBlockValueType] = useState<CustomBlockInputType>('text')
-  const [selectedLogicNodeId, setSelectedLogicNodeId] = useState('')
-  const [connectionPort, setConnectionPort] = useState<LogicEdgePort>('next')
-  const [connectionTarget, setConnectionTarget] = useState('')
-  const [draggingGraphNode, setDraggingGraphNode] = useState<{ ids: string[]; offsets: Record<string, { x: number; y: number }> } | null>(null)
-  const [pendingGraphConnection, setPendingGraphConnection] = useState<{ fromId: string; port: LogicEdgePort; x: number; y: number } | null>(null)
-  const [graphZoom, setGraphZoom] = useState(1)
   const [selectedGeneratedFile, setSelectedGeneratedFile] = useState('')
   const [sdkReport, setSdkReport] = useState<AndroidSdkReport | null>(null)
   const [sdkBusy, setSdkBusy] = useState(false)
   const [sdkError, setSdkError] = useState('')
-  const [selectedLogicNodeIds, setSelectedLogicNodeIds] = useState<string[]>([])
-  const [graphClipboard, setGraphClipboard] = useState<{ nodes: LogicNode[]; edges: LogicEdge[] } | null>(null)
-  const [panningGraph, setPanningGraph] = useState<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null)
-  const [spacePressed, setSpacePressed] = useState(false)
-  const [graphViewport, setGraphViewport] = useState({ left: 0, top: 0, width: 700, height: 480 })
-  const graphScrollRef = useRef<HTMLDivElement | null>(null)
   const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
+  const selectedDevice = phoneDisplayPresets.find((device) => device.id === selectedDeviceId) ?? phoneDisplayPresets[0]
+  const deviceScale = deviceStageWidth > 0
+    ? Math.min(1.25, Math.max(0.35, (deviceStageWidth - 32) / selectedDevice.viewportWidth))
+    : 0.53
+  const deviceBaseWidth = Math.round(selectedDevice.viewportWidth * deviceScale)
+  const deviceBaseHeight = Math.round(selectedDevice.viewportHeight * deviceScale)
+  const deviceZoomFactor = previewZoom / 100
+  const deviceFrameStyle = { width: deviceBaseWidth, height: deviceBaseHeight, transform: 'scale(' + deviceZoomFactor + ')', transformOrigin: 'top left' }
+  const deviceFrameViewportStyle = { width: Math.round(deviceBaseWidth * deviceZoomFactor), height: Math.round(deviceBaseHeight * deviceZoomFactor) }
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
-  const selectedLogicEvent = activeScreen?.events?.find((event) => event.id === logicEventId) ?? null
-  const customEvents = activeProjectRecord?.customEvents ?? []
-  const customBlocks = activeProjectRecord?.customBlocks ?? []
-  const selectedNewCustomEvent = customEvents.find((definition) => 'custom:' + definition.id === newEventTrigger)
-  const selectedLogicNode = selectedLogicEvent?.nodes.find((node) => node.id === selectedLogicNodeId)
-    ?? selectedLogicEvent?.nodes.find((node) => node.type === 'event') ?? null
-  const selectedCustomBlock = selectedLogicNode?.customBlockId ? customBlocks.find((definition) => definition.id === selectedLogicNode.customBlockId) : undefined
-  const selectedGraphNodeCount = selectedLogicNodeIds.filter((id) => selectedLogicEvent?.nodes.some((node) => node.id === id)).length
-  const logicVariables = activeProjectRecord?.variables ?? {}
   const activeProgramState = activeProjectRecord?.programming?.activities[activeScreen?.id ?? '']
   const typedLogicBlockCount = Object.keys(activeProgramState?.blocks ?? {}).length
   const typedEventCount = activeProgramState?.eventInstances.length ?? 0
@@ -393,6 +310,17 @@ function App() {
     [activeProjectRecord]
   )
   const activeGeneratedFile = generatedProjectFiles.find((file) => file.path === selectedGeneratedFile) ?? generatedProjectFiles[0] ?? null
+
+  useEffect(() => {
+    if (view !== 'designer') return
+    const stage = deviceStageRef.current
+    if (!stage) return
+    const updateWidth = () => setDeviceStageWidth(stage.clientWidth)
+    updateWidth()
+    const observer = new ResizeObserver(updateWidth)
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [view])
 
   useEffect(() => {
     let cancelled = false
@@ -439,9 +367,7 @@ function App() {
     setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
       ...project,
       updatedAt: new Date().toISOString(),
-      screens: project.screens.map((screen) => screen.id === activeScreenId
-        ? { ...screen, components, events: (screen.events ?? []).filter((event) => !event.componentId || components.some((item) => item.id === event.componentId)) }
-        : screen)
+      screens: project.screens.map((screen) => screen.id === activeScreenId ? { ...screen, components } : screen)
     })))
   }, [components, activeProjectId, activeScreenId])
 
@@ -546,17 +472,6 @@ function App() {
     )
   }
 
-  const updateScreenEvents = (updater: (events: ScreenEvent[]) => ScreenEvent[]) => {
-    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
-      ...project,
-      updatedAt: new Date().toISOString(),
-      screens: project.screens.map((screen) => screen.id !== activeScreenId ? screen : ({
-        ...screen,
-        events: updater(screen.events ?? [])
-      }))
-    })))
-  }
-
   const saveSelectedAsCustomWidget = () => {
     if (!selectedComponent || !activeProjectRecord) return
     const fallbackName = selectedComponent.text?.trim() || selectedComponent.kind
@@ -567,13 +482,11 @@ function App() {
     const templateComponents = components
       .filter((component) => subtreeIds.has(component.id))
       .map((component) => ({ ...component, parentId: component.id === selectedComponent.id ? null : component.parentId }))
-    const templateEvents = (activeScreen?.events ?? []).filter((event) => Boolean(event.componentId && subtreeIds.has(event.componentId)))
     const definition: CustomWidgetDefinition = {
       id: makeId('widget'),
       name,
       description: selectedComponent.kind.toUpperCase() + ' reusable component tree',
-      components: templateComponents,
-      events: templateEvents
+      components: templateComponents
     }
     setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
       ...project,
@@ -599,441 +512,9 @@ function App() {
         margin: makeInsets(component.margin)
       }
     })
-    const clonedEvents = (definition.events ?? []).map((event) => {
-      const nodeIdMap = new Map(event.nodes.map((node) => [node.id, makeId('node')]))
-      return {
-        ...event,
-        id: makeId('event'),
-        componentId: componentIdMap.get(event.componentId) ?? '',
-        nodes: event.nodes.map((node) => ({
-          ...node,
-          id: nodeIdMap.get(node.id)!,
-          targetComponentId: node.targetComponentId ? (componentIdMap.get(node.targetComponentId) ?? '') : ''
-        })),
-        edges: event.edges
-          .filter((edge) => nodeIdMap.has(edge.from) && nodeIdMap.has(edge.to))
-          .map((edge) => ({
-            ...edge,
-            id: makeId('edge'),
-            from: nodeIdMap.get(edge.from)!,
-            to: nodeIdMap.get(edge.to)!
-          }))
-      }
-    }).filter((event) => Boolean(event.componentId))
     setComponents((items) => [...items, ...clones])
     setSelectedComponentId(clones[0]?.id ?? null)
-    if (clonedEvents.length) updateScreenEvents((events) => [...events, ...clonedEvents])
   }
-
-  const createCustomEvent = () => {
-    const name = customEventName.trim()
-    if (!name || !activeProjectRecord) return
-    if (customEvents.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
-      setImportError('A custom event with that name already exists.')
-      return
-    }
-    const definition: CustomEventDefinition = {
-      id: makeId('custom-event'),
-      name,
-      description: customEventDescription.trim(),
-      baseTrigger: customEventBaseTrigger
-    }
-    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
-      ...project, customEvents: [...(project.customEvents ?? []), definition], updatedAt: new Date().toISOString()
-    })))
-    setNewEventTrigger('custom:' + definition.id)
-    setNewEventComponentId('')
-    setCustomEventName('')
-    setCustomEventDescription('')
-    setImportError('')
-  }
-
-  const deleteCustomEvent = (definitionId: string) => {
-    if (!window.confirm('Delete this custom event and its event flows?')) return
-    const triggerId = 'custom:' + definitionId
-    if (newEventTrigger === triggerId) setNewEventTrigger('onClick')
-    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
-      ...project,
-      customEvents: (project.customEvents ?? []).filter((item) => item.id !== definitionId),
-      screens: project.screens.map((screen) => ({ ...screen, events: screen.events.filter((event) => event.trigger !== triggerId) }))
-    })))
-    if (selectedLogicEvent?.trigger === triggerId) {
-      setLogicEventId('')
-      setSelectedLogicNodeId('')
-      setSelectedLogicNodeIds([])
-    }
-  }
-
-  const createCustomLogicBlock = () => {
-    const name = customBlockName.trim()
-    if (!name || !activeProjectRecord) return
-    if (customBlocks.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
-      setImportError('A custom block with that name already exists.')
-      return
-    }
-    const definition: CustomLogicBlockDefinition = {
-      id: makeId('custom-block'),
-      name,
-      description: 'Reusable ' + customBlockActionType.replace(/-/g, ' ') + ' block with typed inputs.',
-      actionType: customBlockActionType,
-      inputs: makeCustomBlockInputs(customBlockActionType, customBlockValueType)
-    }
-    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
-      ...project, customBlocks: [...(project.customBlocks ?? []), definition], updatedAt: new Date().toISOString()
-    })))
-    setCustomBlockName('')
-    setImportError('')
-  }
-
-  const deleteCustomLogicBlock = (definitionId: string) => {
-    if (!window.confirm('Remove this block from My Blocks? Existing graph nodes keep their underlying action.')) return
-    setProjects((items) => items.map((project) => project.id !== activeProjectId ? project : ({
-      ...project, customBlocks: (project.customBlocks ?? []).filter((item) => item.id !== definitionId)
-    })))
-  }
-
-  const addCustomLogicBlock = (definition: CustomLogicBlockDefinition) => {
-    if (!selectedLogicEvent) return
-    const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)?.id ?? ''
-    const defaultComponent = components.find((item) => ['text', 'button', 'input', 'checkbox', 'switch', 'radio'].includes(item.kind))?.id ?? components[0]?.id ?? ''
-    const node = createGraphNode(definition.actionType, 360 + (selectedLogicEvent.nodes.length % 3) * 270, 90 + Math.floor(selectedLogicEvent.nodes.length / 3) * 190, firstDestination)
-    node.customBlockId = definition.id
-    for (const input of definition.inputs) {
-      const value = input.key === 'targetComponentId' ? (input.defaultValue || defaultComponent)
-        : input.key === 'targetScreenId' ? (input.defaultValue || firstDestination)
-          : input.defaultValue
-      ;(node as unknown as Record<string, string>)[input.key] = value
-    }
-    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, nodes: [...event.nodes, node] } : event))
-    setSelectedLogicNodeId(node.id)
-    setSelectedLogicNodeIds([node.id])
-  }
-
-  const addLogicEvent = (trigger: LogicEventTrigger, componentId = '') => {
-    const customDefinition = trigger.startsWith('custom:')
-      ? customEvents.find((item) => 'custom:' + item.id === trigger)
-      : undefined
-    const baseTrigger = customDefinition?.baseTrigger ?? trigger
-    if (isLifecycleTrigger(baseTrigger)) componentId = ''
-    if (!isLifecycleTrigger(baseTrigger) && !componentId) {
-      setImportError('Choose a component for this event.')
-      return
-    }
-    const existing = activeScreen?.events?.find((event) => event.componentId === componentId && (
-      event.trigger === trigger || (customEvents.find((item) => 'custom:' + item.id === event.trigger)?.baseTrigger ?? event.trigger) === baseTrigger
-    ))
-    if (existing) {
-      setLogicEventId(existing.id)
-      const triggerId = existing.nodes.find((node) => node.type === 'event')?.id ?? ''
-      setSelectedLogicNodeId(triggerId)
-      setSelectedLogicNodeIds(triggerId ? [triggerId] : [])
-      setConnectionPort('next')
-      return
-    }
-    const nextEvent = createGraphEvent(componentId, trigger)
-    updateScreenEvents((events) => [...events, nextEvent])
-    setLogicEventId(nextEvent.id)
-    setSelectedLogicNodeId(nextEvent.nodes[0].id)
-    setSelectedLogicNodeIds([nextEvent.nodes[0].id])
-    setConnectionPort('next')
-    setImportError('')
-  }
-
-  const addLogicNode = (type: Exclude<LogicNodeType, 'event'>) => {
-    if (!selectedLogicEvent) return
-    const firstDestination = activeProjectRecord?.screens.find((screen) => screen.id !== activeScreenId)?.id ?? ''
-    const node = createGraphNode(type, 360 + (selectedLogicEvent.nodes.length % 3) * 270, 90 + Math.floor(selectedLogicEvent.nodes.length / 3) * 190, firstDestination)
-    if (['set-text', 'get-text', 'set-visibility', 'set-enabled'].includes(type)) {
-      node.targetComponentId = components.find((item) => ['text', 'button', 'input', 'checkbox', 'switch', 'radio'].includes(item.kind))?.id ?? components[0]?.id ?? ''
-    }
-    if (type === 'set-visibility') node.value = 'visible'
-    if (type === 'set-enabled') node.value = 'true'
-    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id ? { ...event, nodes: [...event.nodes, node] } : event))
-    setSelectedLogicNodeId(node.id)
-    setSelectedLogicNodeIds([node.id])
-  }
-
-  const updateLogicNode = (nodeId: string, patch: Partial<LogicNode>) => {
-    if (!selectedLogicEvent) return
-    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id
-      ? { ...event, nodes: event.nodes.map((node) => node.id === nodeId ? { ...node, ...patch } : node) }
-      : event))
-  }
-
-  const connectLogicNodes = (fromId: string, toId: string, port: LogicEdgePort) => {
-    if (!selectedLogicEvent || !fromId || !toId || fromId === toId) return
-    updateScreenEvents((events) => events.map((event) => {
-      if (event.id !== selectedLogicEvent.id) return event
-      const edge = { id: makeId('edge'), from: fromId, to: toId, port }
-      return { ...event, edges: [...event.edges.filter((item) => !(item.from === fromId && item.port === port)), edge] }
-    }))
-    setConnectionTarget('')
-  }
-
-  const deleteLogicNode = (nodeId: string) => {
-    if (!selectedLogicEvent) return
-    const node = selectedLogicEvent.nodes.find((item) => item.id === nodeId)
-    if (!node || node.type === 'event') return
-    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id
-      ? { ...event, nodes: event.nodes.filter((item) => item.id !== nodeId), edges: event.edges.filter((edge) => edge.from !== nodeId && edge.to !== nodeId) }
-      : event))
-    setSelectedLogicNodeId(selectedLogicEvent.nodes.find((item) => item.type === 'event')?.id ?? '')
-  }
-
-  const disconnectLogicEdge = (edgeId: string) => {
-    if (!selectedLogicEvent) return
-    updateScreenEvents((events) => events.map((event) => event.id === selectedLogicEvent.id
-      ? { ...event, edges: event.edges.filter((edge) => edge.id !== edgeId) }
-      : event))
-  }
-
-  const deleteLogicEvent = () => {
-    if (!selectedLogicEvent) return
-    updateScreenEvents((events) => events.filter((event) => event.id !== selectedLogicEvent.id))
-    setSelectedLogicNodeId('')
-    setSelectedLogicNodeIds([])
-  }
-
-  const selectGraphNode = (nodeId: string, additive = false) => {
-    setSelectedLogicNodeId(nodeId)
-    if (!additive) {
-      setSelectedLogicNodeIds([nodeId])
-      return
-    }
-    setSelectedLogicNodeIds((current) => current.includes(nodeId)
-      ? current.filter((id) => id !== nodeId)
-      : [...current, nodeId])
-  }
-
-  const startGraphNodeDrag = (event: ReactMouseEvent<HTMLDivElement>, node: LogicNode) => {
-    if (event.shiftKey) return
-    const canvas = event.currentTarget.closest('.graph-canvas') as HTMLDivElement | null
-    if (!canvas || pendingGraphConnection) return
-    const bounds = canvas.getBoundingClientRect()
-    const pointerX = (event.clientX - bounds.left) / graphZoom
-    const pointerY = (event.clientY - bounds.top) / graphZoom
-    const ids = selectedLogicNodeIds.includes(node.id) ? selectedLogicNodeIds : [node.id]
-    const offsets: Record<string, { x: number; y: number }> = {}
-    for (const id of ids) {
-      const selected = selectedLogicEvent?.nodes.find((item) => item.id === id)
-      if (selected) offsets[id] = { x: pointerX - selected.x, y: pointerY - selected.y }
-    }
-    setSelectedLogicNodeId(node.id)
-    if (!selectedLogicNodeIds.includes(node.id)) setSelectedLogicNodeIds([node.id])
-    setDraggingGraphNode({ ids: Object.keys(offsets), offsets })
-    event.preventDefault()
-  }
-
-  const startGraphConnection = (event: ReactMouseEvent<HTMLButtonElement>, node: LogicNode, port: LogicEdgePort) => {
-    event.preventDefault()
-    event.stopPropagation()
-    const canvas = event.currentTarget.closest('.graph-canvas') as HTMLDivElement | null
-    if (!canvas) return
-    const bounds = canvas.getBoundingClientRect()
-    setSelectedLogicNodeId(node.id)
-    setSelectedLogicNodeIds([node.id])
-    setConnectionPort(port)
-    setPendingGraphConnection({
-      fromId: node.id,
-      port,
-      x: (event.clientX - bounds.left) / graphZoom,
-      y: (event.clientY - bounds.top) / graphZoom
-    })
-    setDraggingGraphNode(null)
-  }
-
-  const completeGraphConnection = (event: ReactMouseEvent<HTMLButtonElement>, targetNode: LogicNode) => {
-    event.preventDefault()
-    event.stopPropagation()
-    if (!pendingGraphConnection || pendingGraphConnection.fromId === targetNode.id) return
-    connectLogicNodes(pendingGraphConnection.fromId, targetNode.id, pendingGraphConnection.port)
-    setPendingGraphConnection(null)
-  }
-
-  const handleGraphMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!selectedLogicEvent || panningGraph) return
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const pointerX = (event.clientX - bounds.left) / graphZoom
-    const pointerY = (event.clientY - bounds.top) / graphZoom
-    if (pendingGraphConnection) {
-      setPendingGraphConnection((current) => current ? { ...current, x: pointerX, y: pointerY } : null)
-      return
-    }
-    if (!draggingGraphNode) return
-    updateScreenEvents((events) => events.map((item) => item.id !== selectedLogicEvent.id ? item : ({
-      ...item,
-      nodes: item.nodes.map((node) => {
-        const offset = draggingGraphNode.offsets[node.id]
-        return offset ? {
-          ...node,
-          x: Math.max(16, pointerX - offset.x),
-          y: Math.max(16, pointerY - offset.y)
-        } : node
-      })
-    })))
-  }
-
-  const handleGraphMouseUp = () => {
-    setDraggingGraphNode(null)
-    setPendingGraphConnection(null)
-  }
-
-  const handleGraphViewportMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement
-    if (target.closest('.graph-node') || target.closest('.graph-output-port') || target.closest('.graph-input-port')) return
-    if (event.button !== 1 && !(event.button === 0 && spacePressed)) return
-    event.preventDefault()
-    const viewport = event.currentTarget
-    setPanningGraph({
-      startX: event.clientX,
-      startY: event.clientY,
-      scrollLeft: viewport.scrollLeft,
-      scrollTop: viewport.scrollTop
-    })
-  }
-
-  const handleGraphViewportMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!panningGraph) return
-    event.preventDefault()
-    event.currentTarget.scrollLeft = panningGraph.scrollLeft - (event.clientX - panningGraph.startX)
-    event.currentTarget.scrollTop = panningGraph.scrollTop - (event.clientY - panningGraph.startY)
-  }
-
-  const handleGraphViewportMouseUp = () => setPanningGraph(null)
-
-  const handleGraphViewportScroll = (event: UIEvent<HTMLDivElement>) => {
-    setGraphViewport({
-      left: event.currentTarget.scrollLeft / graphZoom,
-      top: event.currentTarget.scrollTop / graphZoom,
-      width: event.currentTarget.clientWidth / graphZoom,
-      height: event.currentTarget.clientHeight / graphZoom
-    })
-  }
-
-  const handleMinimapClick = (event: ReactMouseEvent<SVGSVGElement>) => {
-    const viewport = graphScrollRef.current
-    if (!viewport) return
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const x = ((event.clientX - bounds.left) / bounds.width) * 1900
-    const y = ((event.clientY - bounds.top) / bounds.height) * 1200
-    viewport.scrollLeft = Math.max(0, x * graphZoom - viewport.clientWidth / 2)
-    viewport.scrollTop = Math.max(0, y * graphZoom - viewport.clientHeight / 2)
-  }
-
-  const arrangeCurrentGraph = () => {
-    if (!selectedLogicEvent) return
-    const arrangedNodes = arrangeGraphNodes(selectedLogicEvent)
-    updateScreenEvents((events) => events.map((item) => item.id === selectedLogicEvent.id
-      ? { ...item, nodes: arrangedNodes }
-      : item))
-    setDraggingGraphNode(null)
-    setPanningGraph(null)
-    setPendingGraphConnection(null)
-  }
-
-  const copySelectedGraphNodes = () => {
-    if (!selectedLogicEvent) return
-    const selectedIds = new Set(selectedLogicNodeIds)
-    const nodes = selectedLogicEvent.nodes.filter((node) => selectedIds.has(node.id) && node.type !== 'event')
-    if (nodes.length === 0) return
-    const copiedIds = new Set(nodes.map((node) => node.id))
-    const edges = selectedLogicEvent.edges.filter((edge) => copiedIds.has(edge.from) && copiedIds.has(edge.to))
-    setGraphClipboard({ nodes, edges })
-  }
-
-  const pasteGraphNodes = () => {
-    if (!selectedLogicEvent || !graphClipboard || graphClipboard.nodes.length === 0) return
-    const idMap = new Map(graphClipboard.nodes.map((node) => [node.id, makeId('node')]))
-    const nodes = graphClipboard.nodes.map((node) => ({
-      ...node,
-      id: idMap.get(node.id)!,
-      x: node.x + 72,
-      y: node.y + 72
-    }))
-    const edges = graphClipboard.edges
-      .filter((edge) => idMap.has(edge.from) && idMap.has(edge.to))
-      .map((edge) => ({
-        id: makeId('edge'),
-        from: idMap.get(edge.from)!,
-        to: idMap.get(edge.to)!,
-        port: edge.port
-      }))
-    updateScreenEvents((events) => events.map((item) => item.id === selectedLogicEvent.id
-      ? { ...item, nodes: [...item.nodes, ...nodes], edges: [...item.edges, ...edges] }
-      : item))
-    const pastedIds = nodes.map((node) => node.id)
-    setSelectedLogicNodeIds(pastedIds)
-    setSelectedLogicNodeId(pastedIds[0] ?? '')
-  }
-
-  const deleteSelectedGraphNodes = () => {
-    if (!selectedLogicEvent) return
-    const removableIds = new Set(selectedLogicEvent.nodes
-      .filter((node) => selectedLogicNodeIds.includes(node.id) && node.type !== 'event')
-      .map((node) => node.id))
-    if (removableIds.size === 0) return
-    updateScreenEvents((events) => events.map((item) => item.id !== selectedLogicEvent.id ? item : ({
-      ...item,
-      nodes: item.nodes.filter((node) => !removableIds.has(node.id)),
-      edges: item.edges.filter((edge) => !removableIds.has(edge.from) && !removableIds.has(edge.to))
-    })))
-    const triggerId = selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''
-    setSelectedLogicNodeId(triggerId)
-    setSelectedLogicNodeIds(triggerId ? [triggerId] : [])
-  }
-
-  useEffect(() => {
-    const isTextEntry = (target: EventTarget | null) => target instanceof HTMLElement
-      && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Space' && !isTextEntry(event.target) && view === 'logic') {
-        setSpacePressed(true)
-        event.preventDefault()
-      }
-      if (view !== 'logic' || isTextEntry(event.target) || !selectedLogicEvent) return
-      const key = event.key.toLowerCase()
-      if ((event.ctrlKey || event.metaKey) && key === 'c') {
-        event.preventDefault()
-        copySelectedGraphNodes()
-      } else if ((event.ctrlKey || event.metaKey) && key === 'v') {
-        event.preventDefault()
-        pasteGraphNodes()
-      } else if (key === 'delete' || key === 'backspace') {
-        if (selectedLogicNodeIds.length > 0) {
-          event.preventDefault()
-          deleteSelectedGraphNodes()
-        }
-      } else if (key === 'escape') {
-        setPendingGraphConnection(null)
-        setPanningGraph(null)
-        setDraggingGraphNode(null)
-      }
-    }
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === 'Space') setSpacePressed(false)
-    }
-    const onBlur = () => setSpacePressed(false)
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [view, selectedLogicEvent, selectedLogicNodeIds])
-
-  useEffect(() => {
-    const viewport = graphScrollRef.current
-    if (!viewport || view !== 'logic') return
-    setGraphViewport({
-      left: viewport.scrollLeft / graphZoom,
-      top: viewport.scrollTop / graphZoom,
-      width: viewport.clientWidth / graphZoom,
-      height: viewport.clientHeight / graphZoom
-    })
-  }, [graphZoom, view, selectedLogicEvent?.id])
 
   const navigatePreviewToScreen = (screenId: string) => {
     const destination = activeProjectRecord?.screens.find((screen) => screen.id === screenId)
@@ -1052,6 +533,8 @@ function App() {
     setPreviewComponentText({})
     setPreviewComponentVisibility({})
     setPreviewComponentEnabled({})
+    setPreviewComponentAlpha({})
+    setPreviewComponentHints({})
     setPreviewNotice('Opened ' + destination.name)
   }
 
@@ -1065,7 +548,6 @@ function App() {
     }
     if (activeScreen) {
       runScreenTrigger(activeScreen, 'onBackPressed')
-      runScreenTrigger(activeScreen, 'onBackPressed')
       runScreenTrigger(activeScreen, 'onPause')
       runScreenTrigger(activeScreen, 'onStop')
     }
@@ -1076,49 +558,63 @@ function App() {
     setPreviewComponentText({})
     setPreviewComponentVisibility({})
     setPreviewComponentEnabled({})
+    setPreviewComponentAlpha({})
+    setPreviewComponentHints({})
     setPreviewNotice('Returned to ' + previousScreen.name)
   }
 
-  const runPreviewGraphEvent = (
-    screenEvent: ScreenEvent,
-    initialVariables: Record<string, string> = activeProjectRecord?.variables ?? {},
-    initialComponentState: GraphExecutionContext = {
-      componentText: previewComponentText,
-      componentDefaults: Object.fromEntries(components.map((component) => [component.id, component.text])),
-      componentVisibility: previewComponentVisibility,
-      componentEnabled: previewComponentEnabled
-    }
+  const runPreviewTypedEvents = (
+    screen: ProjectScreen,
+    trigger: LogicEventTrigger,
+    ownerId: string,
+    initialContext: {
+      variables?: Record<string, string>
+      componentText?: Record<string, string>
+      componentVisibility?: Record<string, boolean>
+      componentEnabled?: Record<string, boolean>
+      componentAlpha?: Record<string, number>
+      componentHints?: Record<string, string>
+    } = {}
   ) => {
-    const result = executeGraph(screenEvent, initialVariables, initialComponentState)
-    setPreviewComponentText(result.componentText ?? {})
-    setPreviewComponentVisibility(result.componentVisibility ?? {})
-    setPreviewComponentEnabled(result.componentEnabled ?? {})
-    if (result.variablesChanged && activeProjectRecord) {
+    if (!activeProjectRecord?.programming) return null
+    const result = executeProgrammingEvents(
+      activeProjectRecord.programming,
+      screen.id,
+      ownerId,
+      trigger,
+      screen.components,
+      {
+        variables: initialContext.variables ?? activeProjectRecord.variables ?? {},
+        componentText: initialContext.componentText ?? previewComponentText,
+        componentVisibility: initialContext.componentVisibility ?? previewComponentVisibility,
+        componentEnabled: initialContext.componentEnabled ?? previewComponentEnabled,
+        componentAlpha: initialContext.componentAlpha ?? previewComponentAlpha,
+        componentHints: initialContext.componentHints ?? previewComponentHints
+      }
+    )
+    if (result.executedEvents === 0) return result
+    setPreviewComponentText(result.componentText)
+    setPreviewComponentVisibility(result.componentVisibility)
+    setPreviewComponentEnabled(result.componentEnabled)
+    setPreviewComponentAlpha(result.componentAlpha)
+    setPreviewComponentHints(result.componentHints)
+    if (result.variablesChanged) {
       setProjects((items) => items.map((project) => project.id === activeProjectRecord.id
         ? { ...project, variables: result.variables, updatedAt: new Date().toISOString() }
         : project))
     }
-    if (result.navigateTo) navigatePreviewToScreen(result.navigateTo)
-    else if (result.notice) setPreviewNotice(result.notice)
+    if (result.notice) setPreviewNotice(result.notice)
     return result
   }
 
   const runScreenTrigger = (screen: ProjectScreen, trigger: LogicEventTrigger) => {
-    let variables = { ...(activeProjectRecord?.variables ?? {}) }
-    let runtime: GraphExecutionContext = {
+    runPreviewTypedEvents(screen, trigger, screen.id, {
+      variables: activeProjectRecord?.variables ?? {},
       componentText: previewComponentText,
-      componentDefaults: Object.fromEntries(components.map((component) => [component.id, component.text])),
       componentVisibility: previewComponentVisibility,
-      componentEnabled: previewComponentEnabled
-    }
-    screen.events.filter((event) => !event.componentId && event.trigger === trigger).forEach((event) => {
-      const result = runPreviewGraphEvent(event, variables, runtime)
-      variables = result.variables
-      runtime = {
-        componentText: result.componentText,
-        componentVisibility: result.componentVisibility,
-        componentEnabled: result.componentEnabled
-      }
+      componentEnabled: previewComponentEnabled,
+      componentAlpha: previewComponentAlpha,
+      componentHints: previewComponentHints
     })
   }
 
@@ -1144,25 +640,37 @@ function App() {
       }
       setPreviewComponentText(nextText)
     }
-    const event = activeScreen?.events?.find((item) => item.componentId === component.id && (
-      item.trigger === trigger || customEvents.find((definition) => 'custom:' + definition.id === item.trigger)?.baseTrigger === trigger
-    ))
-    if (event) runPreviewGraphEvent(event, activeProjectRecord?.variables ?? {}, {
+    const typedTrigger: LogicEventTrigger = component.kind === 'input' && trigger === 'onItemSelected'
+      ? 'onTextChanged'
+      : component.kind === 'autoComplete' && trigger === 'onProgressChanged'
+        ? 'onTextChanged'
+        : component.kind === 'spinner' && trigger === 'onTextChanged'
+          ? 'onItemSelected'
+          : component.kind === 'seekbar' && trigger === 'onTextChanged'
+            ? 'onProgressChanged'
+            : trigger
+    if (activeScreen) runPreviewTypedEvents(activeScreen, typedTrigger, component.id, {
+      variables: activeProjectRecord?.variables ?? {},
       componentText: nextText,
-      componentDefaults: Object.fromEntries(components.map((item) => [item.id, item.text])),
       componentVisibility: previewComponentVisibility,
-      componentEnabled: previewComponentEnabled
+      componentEnabled: previewComponentEnabled,
+      componentAlpha: previewComponentAlpha,
+      componentHints: previewComponentHints
     })
   }
 
   const handlePreviewComponentClick = (component: ScreenComponent) => {
-    const screenEvent = activeScreen?.events?.find((event) => event.componentId === component.id && (
-      event.trigger === 'onClick' || customEvents.find((definition) => 'custom:' + definition.id === event.trigger)?.baseTrigger === 'onClick'
-    ))
-    if (screenEvent) {
-      runPreviewGraphEvent(screenEvent)
-      return
-    }
+    const typedResult = activeScreen
+      ? runPreviewTypedEvents(activeScreen, 'onClick', component.id, {
+        variables: activeProjectRecord?.variables ?? {},
+        componentText: previewComponentText,
+        componentVisibility: previewComponentVisibility,
+        componentEnabled: previewComponentEnabled,
+        componentAlpha: previewComponentAlpha,
+        componentHints: previewComponentHints
+      })
+      : null
+    if ((typedResult?.executedEvents ?? 0) > 0) return
     if (component.kind !== 'button' && component.kind !== 'materialButton') return
     if (component.onClickAction === 'navigate') {
       if (!component.targetScreenId) {
@@ -1188,7 +696,7 @@ function App() {
       <div
         key={component.id}
         className={'screen-element' + (isSelected ? ' is-selected' : '') + (isLayout ? ' accepts-children' : '')}
-        style={{ width: previewDimension(component.width, 'width'), height: previewDimension(component.height, 'height'), textAlign: component.align, display: hidden ? 'none' : undefined, visibility: component.visibility === 'invisible' ? 'hidden' : undefined, opacity: component.alpha ?? 1, marginTop: margin.top, marginRight: margin.right, marginBottom: margin.bottom, marginLeft: margin.left, paddingTop: padding.top, paddingRight: padding.right, paddingBottom: padding.bottom, paddingLeft: padding.left, borderRadius: component.cornerRadius ? component.cornerRadius + 'px' : undefined, transform: component.rotation ? 'rotate(' + component.rotation + 'deg)' : undefined, boxShadow: component.elevation ? '0 ' + component.elevation / 2 + 'px ' + component.elevation + 'px #0003' : undefined, boxSizing: 'border-box', overflow: component.cornerRadius ? 'hidden' : undefined }}
+        style={{ width: previewDimension(component.width, 'width'), height: previewDimension(component.height, 'height'), textAlign: component.align, display: hidden ? 'none' : undefined, visibility: component.visibility === 'invisible' ? 'hidden' : undefined, opacity: previewComponentAlpha[component.id] ?? component.alpha ?? 1, marginTop: margin.top, marginRight: margin.right, marginBottom: margin.bottom, marginLeft: margin.left, paddingTop: padding.top, paddingRight: padding.right, paddingBottom: padding.bottom, paddingLeft: padding.left, borderRadius: component.cornerRadius ? component.cornerRadius + 'px' : undefined, transform: component.rotation ? 'rotate(' + component.rotation + 'deg)' : undefined, boxShadow: component.elevation ? '0 ' + component.elevation / 2 + 'px ' + component.elevation + 'px #0003' : undefined, boxSizing: 'border-box', overflow: component.cornerRadius ? 'hidden' : undefined }}
         onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); if (component.kind !== 'button') handlePreviewComponentClick(component) }}
         onContextMenu={(event) => { event.preventDefault(); handlePreviewComponentEvent(component, 'onLongClick') }}
         onDragOver={isLayout ? (event) => { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy' } : undefined}
@@ -1196,7 +704,7 @@ function App() {
       >
         {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize, background: component.background }}>{displayText}</div>}
         {component.kind === 'button' && <button disabled={!enabled} className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); handlePreviewComponentClick(component) }}>{displayText}</button>}
-        {component.kind === 'input' && <input disabled={!enabled} className="screen-input-component" placeholder={component.hint || 'Enter text...'} value={previewComponentText[component.id] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onItemSelected', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
+        {component.kind === 'input' && <input disabled={!enabled} className="screen-input-component" placeholder={(previewComponentHints[component.id] ?? component.hint) || 'Enter text...'} value={previewComponentText[component.id] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onItemSelected', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
         {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor, background: component.background }}><ImageIcon size={18} /> {component.text}</div>}
         {component.kind === 'container' && <div className="screen-layout-placeholder container-placeholder" style={{ color: component.textColor, background: component.background }}><strong>{component.text || 'Container'}</strong><div className="nested-children">{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop components inside</span>}</div></div>}
         {component.kind === 'row' && <div className="screen-layout-placeholder row-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into row</span>}</div>}
@@ -1280,7 +788,7 @@ function App() {
       setImportError('That screen name already exists in this project.')
       return
     }
-    const screen: ProjectScreen = { id: makeId('screen'), name: cleanName, components: [], events: [] }
+    const screen: ProjectScreen = { id: makeId('screen'), name: cleanName, components: [] }
     setProjects((items) => items.map((project) => project.id === activeProjectId ? { ...project, screens: [...project.screens, screen] } : project))
     setActiveScreenId(screen.id)
     setPreviewHistory([])
@@ -1449,21 +957,54 @@ function App() {
       if (parsed?.format !== 'lobbydroid-project' || !source || typeof source.name !== 'string' || !Array.isArray(source.screens) || source.screens.length === 0) {
         throw new Error('This file is not a valid LobbyDroid project backup.')
       }
+      const screenIdMap = new Map<string, string>()
+      const importedScreens = source.screens.map((screen: any) => {
+        const id = makeId('screen')
+        if (typeof screen?.id === 'string') screenIdMap.set(screen.id, id)
+        return {
+          id,
+          name: typeof screen?.name === 'string' ? screen.name : 'MainActivity',
+          components: normalizeComponents(screen?.components),
+          archivedGraphEvents: Array.isArray(screen?.events) ? screen.events : undefined
+        }
+      })
+      const sourceProgramming = source.programming && typeof source.programming === 'object' ? source.programming : undefined
+      const importedActivities: Record<string, any> = {}
+      if (sourceProgramming?.activities && typeof sourceProgramming.activities === 'object') {
+        for (const [sourceScreenId, activity] of Object.entries(sourceProgramming.activities)) {
+          const importedScreenId = screenIdMap.get(sourceScreenId)
+          if (!importedScreenId || !activity || typeof activity !== 'object') continue
+          const rawActivity = activity as any
+          importedActivities[importedScreenId] = {
+            ...rawActivity,
+            activityId: importedScreenId,
+            eventInstances: Array.isArray(rawActivity.eventInstances)
+              ? rawActivity.eventInstances.map((instance: any) => ({
+                  ...instance,
+                  ownerId: screenIdMap.get(instance?.ownerId) ?? instance?.ownerId
+                }))
+              : []
+          }
+        }
+      }
       const imported: LobbyProject = {
         id: makeId('project'),
         name: source.name,
         packageName: typeof source.packageName === 'string' ? source.packageName : 'com.example.importedapp',
         updatedAt: new Date().toISOString(),
-        screens: source.screens.map((screen: any) => ({
-          id: makeId('screen'),
-          name: typeof screen.name === 'string' ? screen.name : 'MainActivity',
-          components: normalizeComponents(screen.components),
-          events: normalizeEvents(screen.events)
-        })),
+        screens: importedScreens,
         variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {},
-        customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
-        customEvents: normalizeCustomEvents(source.customEvents),
-        customBlocks: normalizeCustomBlocks(source.customBlocks)
+        customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ id: typeof widget.id === 'string' ? widget.id : makeId('widget'), name: widget.name, description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), archivedGraphEvents: Array.isArray(widget.events) ? widget.events : undefined })) : [],
+        archivedLegacyGraph: {
+          ...(Array.isArray(source.customEvents) ? { customEvents: source.customEvents } : {}),
+          ...(Array.isArray(source.customBlocks) ? { customBlocks: source.customBlocks } : {}),
+          ...(source.archivedLegacyGraph && typeof source.archivedLegacyGraph === 'object' ? source.archivedLegacyGraph : {})
+        },
+
+        programming: normalizeProgrammingModel(
+          sourceProgramming ? { ...sourceProgramming, activities: importedActivities } : undefined,
+          importedScreens.map((screen: ProjectScreen) => ({ id: screen.id, name: screen.name }))
+        )
       }
       const originalName = imported.name
       let uniqueName = originalName
@@ -1504,7 +1045,6 @@ function App() {
         <nav className="nav-list">
           <button className={view === 'designer' ? 'nav-item active' : 'nav-item'} onClick={() => setView('designer')}><Smartphone size={17} /> <span>UI Designer</span><span className="nav-pill">NEW</span></button>
           <button className={view === 'studio' ? 'nav-item active' : 'nav-item'} onClick={() => setView('studio')}><Workflow size={17} /> <span>Logic Builder</span></button>
-          <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Blocks size={17} /> <span>Legacy Graph · compatibility</span></button>
           <button className={view === 'code' ? 'nav-item active' : 'nav-item'} onClick={() => setView('code')}><Code2 size={17} /> <span>Code Editor</span></button>
           <button className={view === 'sdk' ? 'nav-item active' : 'nav-item'} onClick={() => setView('sdk')}><HardDrive size={17} /> <span>Android SDK</span></button>
         </nav>
@@ -1528,7 +1068,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Legacy Graph' : view === 'studio' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
+          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'studio' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
           <div className="top-actions"><div className="search-box"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></div><button className="icon-button" title="Help"><CircleHelp size={17} /></button><div className="top-avatar">L</div></div>
         </header>
 
@@ -1547,8 +1087,8 @@ function App() {
         ) : (
           <section className="editor-page page-enter">
             <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>{activeProjectRecord?.packageName} · {activeProjectRecord?.screens.length ?? 0} screens</p></div><div className="editor-actions"><button className="secondary-button" onClick={renameActiveProject}><Pencil size={14} /> Rename</button><button className="secondary-button" onClick={exportActiveProject}><Download size={14} /> Export</button><button className="secondary-button project-delete-action" onClick={deleteActiveProject}><Trash2 size={14} /> Delete</button></div></div>
-            <div className="editor-tabs">{(['designer', 'studio', 'logic', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'studio' ? <Blocks size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'studio' ? 'Logic Builder' : item === 'logic' ? 'Legacy Graph' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
-            {(view === 'designer' || view === 'logic' || view === 'studio') && activeProjectRecord && <div className="screen-manager-bar">
+            <div className="editor-tabs">{(['designer', 'studio', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'studio' ? <Blocks size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'studio' ? 'Logic Builder' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
+            {(view === 'designer' || view === 'studio') && activeProjectRecord && <div className="screen-manager-bar">
               <div className="screen-manager-title"><span>SCREENS</span><strong>{activeScreen?.name ?? 'No screen'}</strong></div>
               <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
               <div className="screen-manager-actions"><button className="screen-add-button" onClick={() => setShowNewScreen(true)}><Plus size={14} /> New screen</button><button title="Rename screen" onClick={renameActiveScreen} disabled={!activeScreen}><Pencil size={13} /></button><button title="Delete screen" onClick={deleteActiveScreen} disabled={!activeScreen || activeProjectRecord.screens.length <= 1}><Trash2 size={13} /></button></div>
@@ -1577,9 +1117,15 @@ function App() {
               </div>
 
               <div className="canvas-area">
-                <div className="canvas-toolbar"><span>{(activeScreen?.name ?? 'MainActivity').toUpperCase()}.XML</span><div><button className="preview-back-button" onClick={goBackInPreview} disabled={previewHistory.length === 0}><ArrowLeft size={12} /> Back</button><span className="device-select"><Smartphone size={13} /> Pixel 7 <ChevronDown size={12} /></span><span className="zoom-label">100%</span></div></div>
-                <div className="device-stage" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }} onDrop={handleCanvasDrop}>
-                  <div className="device-frame"><div className="device-notch" /><div className="device-content">
+                <div className="canvas-toolbar"><span>{(activeScreen?.name ?? 'MainActivity').toUpperCase()}.XML</span><div className="canvas-toolbar-controls"><button className="preview-back-button" onClick={goBackInPreview} disabled={previewHistory.length === 0}><ArrowLeft size={12} /> Back</button><label className="preview-zoom-control"><span>ZOOM</span><input type="range" min="50" max="200" step="5" value={previewZoom} aria-label="Preview zoom" onChange={(event) => setPreviewZoom(Number(event.target.value))} /><output>{previewZoom}%</output></label><button className="preview-zoom-reset" onClick={() => setPreviewZoom(100)} disabled={previewZoom === 100}>Fit</button><label className="device-select" aria-label="Phone display">
+                    <Smartphone size={13} />
+                    <select value={selectedDeviceId} onChange={(event) => setSelectedDeviceId(event.target.value)}>
+                      {phoneDisplayPresets.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
+                    </select>
+                    <ChevronDown size={12} />
+                  </label></div></div>
+                <div className="device-stage" ref={deviceStageRef} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }} onDrop={handleCanvasDrop}>
+                  <div className="device-frame-zoom-wrapper" style={deviceFrameViewportStyle}><div className={"device-frame " + selectedDevice.frameStyle} style={deviceFrameStyle}><div className="device-notch" /><div className="device-content">
                     <div className="preview-status"><span>9:41</span><span>●●●</span></div>
                     <div className="preview-appbar">{activeProject} <span>⋮</span></div>
                     {previewNotice && <div className="preview-toast" role="status">{previewNotice}</div>}
@@ -1587,9 +1133,9 @@ function App() {
                       {components.filter((item) => !item.parentId).length === 0 && <div className="canvas-empty">Drag components here<br /><span>or choose one from the left panel</span></div>}
                       {components.filter((item) => !item.parentId).map((component) => renderScreenComponent(component))}
                     </div>
-                  </div></div>
+                  </div></div></div>
                 </div>
-                <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{activeScreen?.name ?? 'MainActivity'} · {components.length} components · 360 × 800 dp</span></div>
+                <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{activeScreen?.name ?? 'MainActivity'} · {components.length} components · {selectedDevice.display} · {selectedDevice.viewportWidth} × {selectedDevice.viewportHeight} dp · {selectedDevice.resolution}</span></div>
               </div>
 
               <div className="inspector-panel">
@@ -1641,165 +1187,6 @@ function App() {
                 </div> : <div className="empty-inspector"><div className="empty-inspector-icon"><Settings2 size={19} /></div><strong>Select a component</strong><p>Choose an element on the phone preview to edit its properties.</p></div>}
               </div>
             </div>}
-            {view === 'logic' && <div className="graph-workspace">
-              <div className="graph-heading">
-                <div><div className="eyebrow"><span className="status-dot" /> VISUAL EVENT PROGRAMMING</div><h2>Logic Graph</h2><p>Build behavior by connecting reusable nodes. Drag nodes to organize your flow; save happens automatically.</p></div>
-                <div className="graph-summary"><Workflow size={16} /><strong>{selectedLogicEvent?.nodes.length ?? 0}</strong><span>NODES IN THIS EVENT</span><i /><strong>{selectedLogicEvent?.edges.length ?? 0}</strong><span>CONNECTIONS</span></div>
-              </div>
-              <div className="graph-layout">
-                <aside className="graph-sidebar">
-                  <div className="graph-panel-heading"><span>EVENTS</span><small>{activeScreen?.events?.length ?? 0}</small></div>
-                  <label className="graph-field"><span>EVENT TYPE</span><select value={newEventTrigger} onChange={(event) => setNewEventTrigger(event.target.value as LogicEventTrigger)}>
-                    <optgroup label="Activity lifecycle">{lifecycleTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger as keyof typeof logicTriggerLabels]}</option>)}</optgroup>
-                    <optgroup label="Component events">{componentTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger as keyof typeof logicTriggerLabels]}</option>)}</optgroup>
-                    {customEvents.length > 0 && <optgroup label="My custom events">{customEvents.map((definition) => <option key={definition.id} value={'custom:' + definition.id}>{definition.name}</option>)}</optgroup>}
-                  </select></label>
-                  {!isLifecycleTrigger(selectedNewCustomEvent?.baseTrigger ?? newEventTrigger) && <label className="graph-field"><span>COMPONENT</span><select value={newEventComponentId} onChange={(event) => setNewEventComponentId(event.target.value)}>
-                    <option value="">Choose a component</option>{components.filter((component) => (selectedNewCustomEvent?.baseTrigger ?? newEventTrigger) === 'onTextChanged' ? ['input', 'spinner', 'seekbar'].includes(component.kind) : (selectedNewCustomEvent?.baseTrigger ?? newEventTrigger) === 'onCheckedChanged' ? ['switch', 'checkbox', 'radio'].includes(component.kind) : true).map((component) => <option key={component.id} value={component.id}>{component.kind.toUpperCase()} · {component.text || component.id.slice(-5)}</option>)}
-                  </select></label>}
-                  <button className="graph-create-event" onClick={() => addLogicEvent(newEventTrigger, newEventComponentId)}><Plus size={14} /> Create / open event</button>
-                  <div className="graph-custom-manager">
-                    <div className="graph-section-label">MY EVENTS & LISTENERS</div>
-                    <label className="graph-field"><span>EVENT NAME</span><input value={customEventName} onChange={(event) => setCustomEventName(event.target.value)} placeholder="On item selected" /></label>
-                    <label className="graph-field"><span>ANDROID LISTENER</span><select value={customEventBaseTrigger} onChange={(event) => setCustomEventBaseTrigger(event.target.value as LogicEventTrigger)}>
-                      {componentTriggers.map((trigger) => <option key={trigger} value={trigger}>{logicTriggerLabels[trigger as keyof typeof logicTriggerLabels]}</option>)}
-                    </select></label>
-                    <label className="graph-field"><span>DESCRIPTION</span><input value={customEventDescription} onChange={(event) => setCustomEventDescription(event.target.value)} placeholder="When this control is activated..." /></label>
-                    <button className="graph-create-event" onClick={createCustomEvent} disabled={!customEventName.trim()}><Plus size={13} /> Create custom event</button>
-                    {customEvents.map((definition) => <div className="graph-custom-definition" key={definition.id}><span><strong>{definition.name}</strong><small>{logicTriggerLabels[definition.baseTrigger as keyof typeof logicTriggerLabels]}</small></span><button title="Delete custom event" onClick={() => deleteCustomEvent(definition.id)}><Trash2 size={12} /></button></div>)}
-                  </div>
-                  <div className="graph-event-list">{(activeScreen?.events ?? []).map((event) => {
-                    const source = components.find((component) => component.id === event.componentId)
-                    const customDefinition = customEvents.find((item) => 'custom:' + item.id === event.trigger)
-                    const triggerLabel = customDefinition?.name ?? logicTriggerLabels[event.trigger as keyof typeof logicTriggerLabels] ?? event.trigger
-                    const title = isLifecycleTrigger(customDefinition?.baseTrigger ?? event.trigger) ? 'Activity' : source?.text || source?.kind || 'Missing component'
-                    return <button key={event.id} className={logicEventId === event.id ? 'graph-event active' : 'graph-event'} onClick={() => { setLogicEventId(event.id); const triggerId = event.nodes.find((node) => node.type === 'event')?.id ?? ''; setSelectedLogicNodeId(triggerId); setSelectedLogicNodeIds(triggerId ? [triggerId] : []); setConnectionPort('next') }}><Zap size={13} /><span>{triggerLabel} · {title}</span><small>{Math.max(0, event.nodes.length - 1)}</small></button>
-                  })}</div>
-                  <div className="graph-palette">
-                    <div className="graph-panel-heading"><span>NODE PALETTE</span><small>ADD TO CANVAS</small></div>
-                    {logicNodeRegistry.filter((definition) => definition.category !== 'trigger').map((definition) => <button key={definition.type} onClick={() => addLogicNode(definition.type as Exclude<LogicNodeType, 'event'>)} disabled={!selectedLogicEvent}><span className={'graph-palette-icon ' + definition.type}>{definition.type === 'message' ? <Zap size={13} /> : definition.type === 'navigate' ? <ArrowLeft size={13} /> : definition.type === 'set-variable' ? <Braces size={13} /> : <Workflow size={13} />}</span><span><strong>{definition.label}</strong><small>{definition.description}</small></span><Plus size={13} /></button>)}
-                    <div className="graph-custom-manager graph-custom-block-builder">
-                      <div className="graph-section-label">CREATE A TYPED BLOCK</div>
-                      <label className="graph-field"><span>BLOCK NAME</span><input value={customBlockName} onChange={(event) => setCustomBlockName(event.target.value)} placeholder="Show welcome message" /></label>
-                      <label className="graph-field"><span>BASED ON ACTION</span><select value={customBlockActionType} onChange={(event) => setCustomBlockActionType(event.target.value as CustomBlockActionType)}>
-                        {customBlockActions.map((type) => <option key={type} value={type}>{logicNodeRegistry.find((item) => item.type === type)?.label ?? type}</option>)}
-                      </select></label>
-                      {customBlockActionType === 'set-variable' && <label className="graph-field"><span>VALUE INPUT TYPE</span><select value={customBlockValueType} onChange={(event) => setCustomBlockValueType(event.target.value as CustomBlockInputType)}><option value="text">Text</option><option value="number">Number</option><option value="boolean">True / False</option></select></label>}
-                  <div className="custom-block-input-preview">{makeCustomBlockInputs(customBlockActionType, customBlockValueType).map((input) => <span key={input.id}><b>{input.label}</b><small>{input.type}</small></span>)}</div>
-                      <button className="graph-create-event" onClick={createCustomLogicBlock} disabled={!customBlockName.trim()}><Plus size={13} /> Save to My Blocks</button>
-                      {customBlocks.map((definition) => <div className="graph-custom-definition" key={definition.id}><span><strong>{definition.name}</strong><small>{definition.inputs.length} typed inputs</small></span><button title="Delete custom block" onClick={() => deleteCustomLogicBlock(definition.id)}><Trash2 size={12} /></button></div>)}
-                    </div>
-                    {customBlocks.length > 0 && <div className="graph-custom-palette"><div className="graph-section-label">MY BLOCKS</div>{customBlocks.map((definition) => <button key={definition.id} onClick={() => addCustomLogicBlock(definition)} disabled={!selectedLogicEvent}><span className="graph-palette-icon custom"><Blocks size={13} /></span><span><strong>{definition.name}</strong><small>{definition.inputs.length} typed inputs · {definition.description}</small></span><Plus size={13} /></button>)}</div>}
-                  </div>
-                  <div className="graph-variables">
-                    <div className="graph-panel-heading"><span>PROJECT VARIABLES</span><small>{Object.keys(logicVariables).length}</small></div>
-                    {Object.entries(logicVariables).length === 0 ? <p>Variables appear here when a Set Variable node runs in preview.</p> : Object.entries(logicVariables).map(([name, value]) => <div className="graph-variable" key={name}><code>{name}</code><span>{value}</span></div>)}
-                  </div>
-                </aside>
-                <main className="graph-canvas-panel">
-                  <div className="graph-canvas-toolbar"><span>{activeScreen?.name ?? 'Screen'} · LOGIC FLOW</span><div><span className="graph-connection-help">Shift+click to multi-select · Space+drag to pan</span><button className="graph-tool-button" title="Copy selected nodes (Ctrl+C)" disabled={selectedGraphNodeCount === 0} onClick={copySelectedGraphNodes}><Copy size={12} /> Copy</button><button className="graph-tool-button" title="Paste nodes (Ctrl+V)" disabled={!graphClipboard} onClick={pasteGraphNodes}><FilePlus2 size={12} /> Paste</button><button className="graph-tool-button" title="Arrange nodes automatically" disabled={!selectedLogicEvent || selectedLogicEvent.nodes.length < 2} onClick={arrangeCurrentGraph}><WandSparkles size={12} /> Arrange</button><button className="graph-zoom-button" title="Zoom out" onClick={() => setGraphZoom((zoom) => Math.max(0.5, Number((zoom - 0.1).toFixed(1))))}><span>−</span></button><strong className="graph-zoom-value">{Math.round(graphZoom * 100)}%</strong><button className="graph-zoom-button" title="Zoom in" onClick={() => setGraphZoom((zoom) => Math.min(1.5, Number((zoom + 0.1).toFixed(1))))}><span>+</span></button><button className="graph-zoom-button" title="Reset zoom" onClick={() => setGraphZoom(1)}>Reset</button><button onClick={() => { if (selectedLogicEvent) { const triggerId = selectedLogicEvent.nodes.find((node) => node.type === 'event')?.id ?? ''; setSelectedLogicNodeId(triggerId); setSelectedLogicNodeIds(triggerId ? [triggerId] : []) }; setConnectionPort('next') }}><Zap size={12} /> Start node</button></div></div>
-                  {selectedLogicEvent ? <><div ref={graphScrollRef} className={panningGraph ? 'graph-canvas-scroll is-panning' : 'graph-canvas-scroll'} onMouseDown={handleGraphViewportMouseDown} onMouseMove={handleGraphViewportMouseMove} onMouseUp={handleGraphViewportMouseUp} onMouseLeave={handleGraphViewportMouseUp} onScroll={handleGraphViewportScroll}>
-                    <div className="graph-canvas" style={{ zoom: graphZoom }} onMouseMove={handleGraphMouseMove} onMouseUp={handleGraphMouseUp} onMouseLeave={handleGraphMouseUp}>
-                      <svg className="graph-wires" width="1900" height="1200" aria-hidden="true">
-                        {selectedLogicEvent.edges.map((edge) => {
-                          const from = selectedLogicEvent.nodes.find((node) => node.id === edge.from)
-                          const to = selectedLogicEvent.nodes.find((node) => node.id === edge.to)
-                          if (!from || !to) return null
-                          const startY = from.y + (from.type === 'condition' ? (edge.port === 'true' ? 121 : 139) : 121)
-                          const startX = from.x + 224
-                          const endX = to.x
-                          const endY = to.y + 48
-                          const curve = Math.max(45, (endX - startX) / 2)
-                          return <g key={edge.id}><path className={'graph-wire ' + edge.port} d={`M ${startX} ${startY} C ${startX + curve} ${startY}, ${endX - curve} ${endY}, ${endX} ${endY}`} /><text className="graph-wire-label" x={(startX + endX) / 2} y={(startY + endY) / 2 - 7}>{edge.port === 'true' ? 'TRUE' : edge.port === 'false' ? 'FALSE' : ''}</text></g>
-                        })}
-                        {pendingGraphConnection && (() => {
-                          const source = selectedLogicEvent.nodes.find((node) => node.id === pendingGraphConnection.fromId)
-                          if (!source) return null
-                          const startX = source.x + 224
-                          const startY = source.y + (source.type === 'condition' ? (pendingGraphConnection.port === 'true' ? 121 : 139) : 121)
-                          const curve = Math.max(45, (pendingGraphConnection.x - startX) / 2)
-                          return <path className={'graph-wire pending ' + pendingGraphConnection.port} d={`M ${startX} ${startY} C ${startX + curve} ${startY}, ${pendingGraphConnection.x - curve} ${pendingGraphConnection.y}, ${pendingGraphConnection.x} ${pendingGraphConnection.y}`} />
-                        })()}
-                      </svg>
-                      {selectedLogicEvent.nodes.map((node) => <article key={node.id} className={selectedLogicNodeIds.includes(node.id) ? 'graph-node selected' : 'graph-node'} style={{ left: node.x, top: node.y }} onClick={(event) => { selectGraphNode(node.id, event.shiftKey); setConnectionPort(node.type === 'condition' ? 'true' : 'next') }}>
-                        <div className={'graph-node-header ' + node.type} onMouseDown={(event) => startGraphNodeDrag(event, node)}>
-                          <span className="graph-node-symbol">{node.type === 'event' ? <Zap size={13} /> : node.type === 'message' ? <MousePointerClick size={13} /> : node.type === 'navigate' ? <Smartphone size={13} /> : node.type === 'set-variable' ? <Braces size={13} /> : <Workflow size={13} />}</span>
-                          <strong>{(customBlocks.find((definition) => definition.id === node.customBlockId)?.name ?? logicNodeRegistry.find((definition) => definition.type === node.type)?.label ?? 'LOGIC NODE').toUpperCase()}</strong>
-                          {node.type !== 'event' && <button title="Delete node" onClick={(event) => { event.stopPropagation(); deleteLogicNode(node.id) }}><X size={12} /></button>}
-                        </div>
-                        {node.type !== 'event' && <button className="graph-input-port" title="Connect incoming wire" onMouseUp={(event) => completeGraphConnection(event, node)} />}
-                        <div className="graph-node-body">
-                          {node.type === 'event' && <><strong>{selectedLogicEvent ? (customEvents.find((definition) => 'custom:' + definition.id === selectedLogicEvent.trigger)?.name ?? logicTriggerLabels[selectedLogicEvent.trigger as keyof typeof logicTriggerLabels] ?? selectedLogicEvent.trigger) : 'Event Trigger'}</strong><span>{isLifecycleTrigger(customEvents.find((definition) => 'custom:' + definition.id === selectedLogicEvent?.trigger)?.baseTrigger ?? selectedLogicEvent?.trigger ?? 'onCreate') ? 'Activity lifecycle callback' : components.find((component) => component.id === selectedLogicEvent?.componentId)?.text || 'Component event'}</span></>}
-                          {node.type === 'message' && <><span>Show preview notice</span><strong>{node.message || 'Hello there!'}</strong></>}
-                          {node.type === 'navigate' && <><span>Open screen</span><strong>{activeProjectRecord?.screens.find((screen) => screen.id === node.targetScreenId)?.name || 'Choose destination'}</strong></>}
-                          {node.type === 'set-variable' && <><span>Variable</span><strong>{node.variableName} = {node.value}</strong></>}
-                          {node.type === 'condition' && <><span>Check variable</span><strong>{node.conditionVariable} {node.conditionOperator.replace('-', ' ')} {['is-empty', 'not-empty'].includes(node.conditionOperator) ? '' : node.conditionValue}</strong><small>TRUE / FALSE outputs</small></>}
-                          {['set-text', 'get-text', 'set-visibility', 'set-enabled'].includes(node.type) && <><span>{node.type.replace('-', ' ').toUpperCase()}</span><strong>{components.find((component) => component.id === node.targetComponentId)?.text || 'Choose component'} · {node.value}</strong></>}
-                        </div>
-                        <div className={'graph-node-ports ' + (node.type === 'condition' ? 'branches' : '')}>
-                          {(logicNodeRegistry.find((definition) => definition.type === node.type)?.outputs ?? []).map((port) => <button key={port} className={'graph-output-port ' + port} title={'Drag to connect ' + port.toUpperCase()} onMouseDown={(event) => startGraphConnection(event, node, port)}>{port === 'next' ? 'OUTPUT' : port.toUpperCase()}</button>)}
-                        </div>
-                      </article>)}
-                      {selectedLogicEvent.nodes.length === 1 && <div className="graph-canvas-empty"><Workflow size={25} /><strong>Your graph starts here</strong><span>Add nodes from the palette, then drag an output port onto a node's input.</span></div>}
-                    </div>
-                  </div><div className="graph-minimap">
-                    <div className="graph-minimap-title">MINIMAP <span>{selectedLogicEvent.nodes.length} NODES</span></div>
-                    <svg viewBox="0 0 1900 1200" role="button" aria-label="Click minimap to navigate the graph" onClick={handleMinimapClick}>
-                      {selectedLogicEvent.edges.map((edge) => {
-                        const from = selectedLogicEvent.nodes.find((node) => node.id === edge.from)
-                        const to = selectedLogicEvent.nodes.find((node) => node.id === edge.to)
-                        return from && to ? <line key={edge.id} className={'graph-minimap-edge ' + edge.port} x1={from.x + 112} y1={from.y + 70} x2={to.x + 112} y2={to.y + 70} /> : null
-                      })}
-                      {selectedLogicEvent.nodes.map((node) => <rect key={node.id} className={'graph-minimap-node ' + node.type + (selectedLogicNodeIds.includes(node.id) ? ' selected' : '')} x={node.x} y={node.y} width="224" height="140" rx="12" />)}
-                      <rect className="graph-minimap-viewport" x={graphViewport.left} y={graphViewport.top} width={graphViewport.width} height={graphViewport.height} />
-                    </svg>
-                  </div></> : <div className="graph-no-event"><Workflow size={30} /><strong>Create or select a button event</strong><span>The node canvas will appear here once an event is selected.</span></div>}
-                  <div className="graph-canvas-footer"><span><span className="status-dot" /> Saved automatically</span><span>{selectedLogicEvent?.nodes.length ?? 0} nodes · {selectedLogicEvent?.edges.length ?? 0} connections</span></div>
-                </main>
-                <aside className="graph-inspector">
-                  <div className="graph-panel-heading"><span>NODE INSPECTOR</span><small>{selectedLogicNode?.type ?? 'NONE'}</small></div>
-                  {selectedLogicNode ? <>
-                    <div className="graph-inspector-title"><span className={'graph-palette-icon ' + selectedLogicNode.type}>{selectedLogicNode.type === 'event' ? <Zap size={14} /> : selectedLogicNode.type === 'message' ? <MousePointerClick size={14} /> : selectedLogicNode.type === 'navigate' ? <Smartphone size={14} /> : selectedLogicNode.type === 'set-variable' ? <Braces size={14} /> : <Workflow size={14} />}</span><div><strong>{selectedCustomBlock?.name ?? logicNodeRegistry.find((definition) => definition.type === selectedLogicNode.type)?.label ?? 'Logic Node'}</strong><small>{selectedCustomBlock ? 'Reusable typed block instance' : 'Selected graph node'}</small></div></div>
-                    {selectedCustomBlock ? <div className="graph-custom-inputs">
-                      <div className="graph-section-label">TYPED INPUTS · {selectedCustomBlock.name.toUpperCase()}</div>
-                      <p>{selectedCustomBlock.description}</p>
-                      {selectedCustomBlock.inputs.map((input) => {
-                        const currentValue = String((selectedLogicNode as unknown as Record<string, unknown>)[input.key] ?? '')
-                        const updateValue = (value: string) => updateLogicNode(selectedLogicNode.id, { [input.key]: value } as Partial<LogicNode>)
-                        return <label className="graph-field" key={input.id}><span>{input.label.toUpperCase()} · {input.type.toUpperCase()}</span>
-                          {input.type === 'component' ? <select value={currentValue} onChange={(event) => updateValue(event.target.value)}><option value="">Choose component</option>{components.map((component) => <option key={component.id} value={component.id}>{component.kind.toUpperCase()} · {component.text || component.id.slice(-5)}</option>)}</select>
-                            : input.type === 'screen' ? <select value={currentValue} onChange={(event) => updateValue(event.target.value)}><option value="">Choose screen</option>{activeProjectRecord?.screens.map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}</select>
-                              : input.type === 'choice' ? <select value={currentValue} onChange={(event) => updateValue(event.target.value)}>{(input.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}</select>
-                                : input.type === 'boolean' ? <select value={currentValue} onChange={(event) => updateValue(event.target.value)}><option value="true">True</option><option value="false">False</option></select>
-                                  : <input type={input.type === 'number' ? 'number' : 'text'} value={currentValue} onChange={(event) => updateValue(event.target.value)} />}
-                        </label>
-                      })}
-                    </div> : <>
-                      {selectedLogicNode.type === 'message' && <label className="graph-field"><span>MESSAGE</span><textarea value={selectedLogicNode.message} onChange={(event) => updateLogicNode(selectedLogicNode.id, { message: event.target.value })} /></label>}
-                      {selectedLogicNode.type === 'navigate' && <label className="graph-field"><span>DESTINATION SCREEN</span><select value={selectedLogicNode.targetScreenId} onChange={(event) => updateLogicNode(selectedLogicNode.id, { targetScreenId: event.target.value })}><option value="">Choose a screen</option>{activeProjectRecord?.screens.filter((screen) => screen.id !== activeScreenId).map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}</select></label>}
-                      {selectedLogicNode.type === 'set-variable' && <><label className="graph-field"><span>VARIABLE NAME</span><input value={selectedLogicNode.variableName} onChange={(event) => updateLogicNode(selectedLogicNode.id, { variableName: event.target.value })} /></label><label className="graph-field"><span>VALUE</span><input value={selectedLogicNode.value} onChange={(event) => updateLogicNode(selectedLogicNode.id, { value: event.target.value })} /></label></>}
-                      {selectedLogicNode.type === 'condition' && <><label className="graph-field"><span>VARIABLE TO CHECK</span><input value={selectedLogicNode.conditionVariable} onChange={(event) => updateLogicNode(selectedLogicNode.id, { conditionVariable: event.target.value })} /></label><label className="graph-field"><span>RULE</span><select value={selectedLogicNode.conditionOperator} onChange={(event) => updateLogicNode(selectedLogicNode.id, { conditionOperator: event.target.value as LogicNode['conditionOperator'] })}><option value="equals">equals</option><option value="not-equals">does not equal</option><option value="contains">contains</option><option value="is-empty">is empty</option><option value="not-empty">is not empty</option></select></label>{!['is-empty', 'not-empty'].includes(selectedLogicNode.conditionOperator) && <label className="graph-field"><span>COMPARE WITH</span><input value={selectedLogicNode.conditionValue} onChange={(event) => updateLogicNode(selectedLogicNode.id, { conditionValue: event.target.value })} /></label>}</>}
-                      {['set-text', 'get-text', 'set-visibility', 'set-enabled'].includes(selectedLogicNode.type) && <>
-                        <label className="graph-field"><span>TARGET COMPONENT</span><select value={selectedLogicNode.targetComponentId} onChange={(event) => updateLogicNode(selectedLogicNode.id, { targetComponentId: event.target.value })}><option value="">Choose component</option>{components.map((component) => <option key={component.id} value={component.id}>{component.kind.toUpperCase()} · {component.text || component.id.slice(-5)}</option>)}</select></label>
-                        {selectedLogicNode.type === 'set-text' && <label className="graph-field"><span>NEW TEXT</span><input value={selectedLogicNode.value} onChange={(event) => updateLogicNode(selectedLogicNode.id, { value: event.target.value })} /></label>}
-                        {selectedLogicNode.type === 'get-text' && <label className="graph-field"><span>STORE IN VARIABLE</span><input value={selectedLogicNode.variableName} onChange={(event) => updateLogicNode(selectedLogicNode.id, { variableName: event.target.value })} /></label>}
-                        {selectedLogicNode.type === 'set-visibility' && <label className="graph-field"><span>VISIBILITY</span><select value={selectedLogicNode.value} onChange={(event) => updateLogicNode(selectedLogicNode.id, { value: event.target.value })}><option value="visible">Visible</option><option value="gone">Gone</option></select></label>}
-                        {selectedLogicNode.type === 'set-enabled' && <label className="graph-field"><span>ENABLED</span><select value={selectedLogicNode.value} onChange={(event) => updateLogicNode(selectedLogicNode.id, { value: event.target.value })}><option value="true">Enabled</option><option value="false">Disabled</option></select></label>}
-                      </>}
-                    </>}
-                    <>
-                      <div className="graph-section-label">CONNECTIONS</div>
-                      <label className="graph-field"><span>OUTPUT PORT</span><select value={connectionPort} onChange={(event) => setConnectionPort(event.target.value as LogicEdgePort)}>{(logicNodeRegistry.find((definition) => definition.type === selectedLogicNode.type)?.outputs ?? ['next']).map((port) => <option key={port} value={port}>{port.toUpperCase()}</option>)}</select></label>
-                      <label className="graph-field"><span>CONNECT TO NODE</span><select value={connectionTarget} onChange={(event) => setConnectionTarget(event.target.value)}><option value="">Choose node</option>{selectedLogicEvent?.nodes.filter((node) => node.id !== selectedLogicNode.id && node.type !== 'event').map((node) => <option key={node.id} value={node.id}>{node.type.toUpperCase()} · {node.id.slice(-5)}</option>)}</select></label>
-                      <button className="graph-connect-button" disabled={!connectionTarget} onClick={() => connectLogicNodes(selectedLogicNode.id, connectionTarget, connectionPort)}><Workflow size={13} /> Connect nodes</button>
-                    </>
-                    {selectedLogicEvent && selectedLogicEvent.edges.filter((edge) => edge.from === selectedLogicNode.id || edge.to === selectedLogicNode.id).length > 0 && <div className="graph-connection-list"><div className="graph-section-label">LINKED EDGES</div>{selectedLogicEvent.edges.filter((edge) => edge.from === selectedLogicNode.id || edge.to === selectedLogicNode.id).map((edge) => <div key={edge.id}><span>{edge.port.toUpperCase()} → {selectedLogicEvent.nodes.find((node) => node.id === edge.to)?.type ?? 'node'}</span><button onClick={() => disconnectLogicEdge(edge.id)} title="Disconnect"><X size={12} /></button></div>)}</div>}
-                    {selectedLogicNode.type !== 'event' && <button className="graph-delete-node" onClick={() => deleteLogicNode(selectedLogicNode.id)}><Trash2 size={13} /> Delete node</button>}
-                    <p className="graph-inspector-help">Connect each output to the next block. Component actions target widgets on this screen; condition nodes provide TRUE and FALSE branches.</p>
-                  </> : <div className="graph-inspector-empty"><Settings2 size={22} /><strong>Select a node</strong><span>Choose a node on the canvas to edit its settings and connections.</span></div>}
-                </aside>
-              </div>
-            </div>}
             {view === 'studio' && activeProjectRecord && activeScreen && <ProgramStudio
               model={activeProjectRecord.programming ?? normalizeProgrammingModel(undefined, activeProjectRecord.screens.map((screen) => ({ id: screen.id, name: screen.name })))}
               activityId={activeScreen.id}
@@ -1840,7 +1227,7 @@ function App() {
             {view === 'code' && <div className="generated-code-workspace">
               <div className="generated-code-toolbar"><div><div className="eyebrow"><span className="status-dot" /> ANDROID SOURCE GENERATOR</div><h2>Generated Android project</h2><p>{generatedProjectFiles.length} files · Java source · XML layouts · Gradle build configuration</p><div className="generated-program-status"><strong>Typed Logic compiler</strong><span>{typedLogicBlockCount} block instances · {typedEventCount} attached events · {typedProcedureCount} project procedures · {typedComponentCount} component instances</span><button onClick={() => setView('studio')}>Open Logic Builder <ChevronRight size={12}/></button></div></div><div className="generated-code-actions"><button className="secondary-button" onClick={downloadGeneratedSourceFile} disabled={!activeGeneratedFile}><Download size={14} /> Download file</button><button className="primary-button" onClick={exportAndroidProject}><Download size={15} /> Export Android ZIP</button></div></div>
               <div className="generated-code-layout">
-                <aside className="generated-file-tree"><div className="graph-panel-heading"><span>GENERATED FILES</span><small>{generatedProjectFiles.length}</small></div>
+                <aside className="generated-file-tree"><div className="generated-file-tree-heading"><span>GENERATED FILES</span><small>{generatedProjectFiles.length}</small></div>
                   {generatedProjectFiles.map((file) => <button key={file.path} className={activeGeneratedFile?.path === file.path ? 'generated-file active' : 'generated-file'} onClick={() => setSelectedGeneratedFile(file.path)}><FileCode2 size={13} /><span>{file.path}</span></button>)}
                 </aside>
                 <main className="generated-code-content"><div className="generated-code-filebar"><span><FileCode2 size={14} /> {activeGeneratedFile?.path ?? 'No file selected'}</span><small>GENERATED PREVIEW</small></div><pre><code>{activeGeneratedFile?.content ?? 'Select a generated file to preview.'}</code></pre></main>

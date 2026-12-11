@@ -28,32 +28,6 @@ export interface AndroidScreenComponent {
   progress?: number
 }
 
-export interface AndroidScreenEvent {
-  id: string
-  componentId: string
-  trigger?: string
-  nodes: Array<{
-    id: string
-    type: string
-    message?: string
-    targetScreenId?: string
-    variableName?: string
-    value?: string
-    conditionVariable?: string
-    conditionOperator?: string
-    conditionValue?: string
-    targetComponentId?: string
-  }>
-  edges: Array<{ id: string; from: string; to: string; port: 'next' | 'true' | 'false' }>
-}
-
-export interface AndroidCustomEventDefinition {
-  id: string
-  name: string
-  description?: string
-  baseTrigger: string
-}
-
 export interface AndroidProjectModel {
   name: string
   packageName: string
@@ -61,10 +35,8 @@ export interface AndroidProjectModel {
     id: string
     name: string
     components: AndroidScreenComponent[]
-    events?: AndroidScreenEvent[]
   }>
   variables?: Record<string, string>
-  customEvents?: AndroidCustomEventDefinition[]
   programming?: ProgrammingProjectModel
 }
 
@@ -309,8 +281,7 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:orientation="vertical">
 ${roots}
     </LinearLayout>
 </ScrollView>
@@ -322,15 +293,12 @@ const activitySource = (
   className: string,
   screen: AndroidProjectModel['screens'][number],
   classNamesByScreenId: Map<string, string>,
-  customEvents: AndroidCustomEventDefinition[],
   programming?: ProgrammingProjectModel
 ): string => {
   const components = screen.components ?? []
   const componentIds = makeComponentIds(components)
   const componentBindings: string[] = []
-  const eventMethods: string[] = []
   const lifecycleCalls = new Map<string, string[]>()
-  const events = screen.events ?? []
   const programState = programming?.activities[screen.id]
   const componentRequirements = resolveComponentRequirements(programState?.componentInstances ?? [], programming?.componentDefinitions ?? [])
   const programImports = new Set<string>(componentRequirements.imports)
@@ -569,282 +537,17 @@ const activitySource = (
     )
   }
 
-  for (const event of events) {
-    const customDefinition = event.trigger?.startsWith('custom:')
-      ? customEvents.find((definition) => 'custom:' + definition.id === event.trigger)
-      : undefined
-    const trigger = customDefinition?.baseTrigger ?? event.trigger ?? 'onClick'
-    const methodName = 'runEvent_' + safeResourceName(event.id)
-    eventMethods.push(buildReadableEventMethod(event, methodName, classNamesByScreenId, className, componentIds))
-
-    if (!event.componentId) {
-      lifecycleCalls.set(trigger, [...(lifecycleCalls.get(trigger) ?? []), methodName])
-      continue
-    }
-
-    const component = components.find((item) => item.id === event.componentId)
-    const viewId = componentIds.get(event.componentId)
-    if (!component || !viewId) continue
-
-    if (trigger === 'onClick') {
-      const local = (component.kind === 'button' || component.kind === 'materialButton' ? 'myButton_' : 'myView_') + safeResourceName(event.id)
-      const viewType = component.kind === 'button' || component.kind === 'materialButton' ? 'Button' : 'View'
-      componentBindings.push(
-        '        // 1. Find the view after setContentView',
-        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '',
-        '        // 2. Add the OnClickListener',
-        '        ' + local + '.setOnClickListener(new View.OnClickListener() {',
-        '            @Override',
-        '            public void onClick(View v) {',
-        '                ' + methodName + '();',
-        '            }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onLongClick') {
-      const local = 'long_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnLongClickListener(new View.OnLongClickListener() {',
-        '            @Override',
-        '            public boolean onLongClick(View v) {',
-        '                ' + methodName + '();',
-        '                return true;',
-        '            }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onTextChanged' && component.kind === 'autoComplete') {
-      const local = 'autoText_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        AutoCompleteTextView ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.addTextChangedListener(new TextWatcher() {',
-        '            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }',
-        '            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { ' + methodName + '(); }',
-        '            @Override public void afterTextChanged(Editable editable) { }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onItemClick' && ['listView', 'gridView', 'autoComplete'].includes(component.kind)) {
-      const local = 'items_' + viewId + '_' + safeResourceName(event.id)
-      const viewType = component.kind === 'listView' ? 'ListView' : component.kind === 'gridView' ? 'GridView' : 'AutoCompleteTextView'
-      componentBindings.push(
-        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnItemClickListener(new AdapterView.OnItemClickListener() {',
-        '            @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {',
-        '                ' + methodName + '();',
-        '            }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onItemSelected' && ['spinner', 'listView', 'gridView'].includes(component.kind)) {
-      const local = 'selected_' + viewId + '_' + safeResourceName(event.id)
-      const viewType = component.kind === 'spinner' ? 'Spinner' : component.kind === 'listView' ? 'ListView' : 'GridView'
-      componentBindings.push(
-        '        ' + viewType + ' ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {',
-        '            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { ' + methodName + '(); }',
-        '            @Override public void onNothingSelected(AdapterView<?> parent) { }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onProgressChanged' && component.kind === 'seekbar') {
-      const local = 'seek_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        SeekBar ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {',
-        '            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { if (fromUser) ' + methodName + '(); }',
-        '            @Override public void onStartTrackingTouch(SeekBar seekBar) { }',
-        '            @Override public void onStopTrackingTouch(SeekBar seekBar) { }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onRatingChanged' && component.kind === 'rating') {
-      const local = 'rating_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        RatingBar ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnRatingBarChangeListener(new RatingBar.OnRatingBarChangeListener() {',
-        '            @Override public void onRatingChanged(RatingBar ratingBar, float rating, boolean fromUser) { ' + methodName + '(); }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onDateChanged' && component.kind === 'calendar') {
-      const local = 'calendar_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        CalendarView ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnDateChangeListener(new CalendarView.OnDateChangeListener() {',
-        '            @Override public void onSelectedDayChange(CalendarView view, int year, int month, int dayOfMonth) { ' + methodName + '(); }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onDatePickerChanged' && component.kind === 'datePicker') {
-      const local = 'datePicker_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        DatePicker ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.init(' + local + '.getYear(), ' + local + '.getMonth(), ' + local + '.getDayOfMonth(), new DatePicker.OnDateChangedListener() {',
-        '            @Override public void onDateChanged(DatePicker view, int year, int monthOfYear, int dayOfMonth) { ' + methodName + '(); }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onTimeChanged' && component.kind === 'timePicker') {
-      const local = 'time_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        TimePicker ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnTimeChangedListener(new TimePicker.OnTimeChangedListener() {',
-        '            @Override public void onTimeChanged(TimePicker view, int hourOfDay, int minute) { ' + methodName + '(); }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onRefresh' && component.kind === 'swipeRefresh') {
-      const local = 'refresh_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        androidx.swiperefreshlayout.widget.SwipeRefreshLayout ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnRefreshListener(new androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener() {',
-        '            @Override public void onRefresh() { ' + methodName + '(); ' + local + '.setRefreshing(false); }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onTabSelected' && component.kind === 'tabLayout') {
-      const local = 'tabs_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        com.google.android.material.tabs.TabLayout ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {',
-        '            @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) { ' + methodName + '(); }',
-        '            @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) { }',
-        '            @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) { }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onTouch') {
-      const local = 'touch_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnTouchListener(new View.OnTouchListener() {',
-        '            @Override public boolean onTouch(View v, android.view.MotionEvent motionEvent) { ' + methodName + '(); return false; }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onFocusChange') {
-      const local = 'focus_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnFocusChangeListener(new View.OnFocusChangeListener() {',
-        '            @Override public void onFocusChange(View v, boolean hasFocus) { ' + methodName + '(); }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onKey') {
-      const local = 'key_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnKeyListener(new View.OnKeyListener() {',
-        '            @Override public boolean onKey(View v, int keyCode, android.view.KeyEvent keyEvent) { ' + methodName + '(); return false; }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onHover') {
-      const local = 'hover_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnHoverListener(new View.OnHoverListener() {',
-        '            @Override public boolean onHover(View v, android.view.MotionEvent motionEvent) { ' + methodName + '(); return false; }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onScrollChange') {
-      const local = 'scroll_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        View ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnScrollChangeListener(new View.OnScrollChangeListener() {',
-        '            @Override public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) { ' + methodName + '(); }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onTextChanged' && component.kind === 'input') {
-      const local = 'input_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        EditText ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.addTextChangedListener(new TextWatcher() {',
-        '            @Override',
-        '            public void beforeTextChanged(CharSequence s, int start, int count, int after) {',
-        '                // No action before text changes.',
-        '            }',
-        '',
-        '            @Override',
-        '            public void onTextChanged(CharSequence s, int start, int before, int count) {',
-        '                // The final value is handled in afterTextChanged().',
-        '            }',
-        '',
-        '            @Override',
-        '            public void afterTextChanged(Editable editable) {',
-        '                ' + methodName + '();',
-        '            }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onTextChanged' && component.kind === 'seekbar') {
-      const local = 'seek_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        SeekBar ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {',
-        '            @Override',
-        '            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {',
-        '                if (fromUser) {',
-        '                    ' + methodName + '();',
-        '                }',
-        '            }',
-        '',
-        '            @Override',
-        '            public void onStartTrackingTouch(SeekBar seekBar) {',
-        '                // No action when tracking starts.',
-        '            }',
-        '',
-        '            @Override',
-        '            public void onStopTrackingTouch(SeekBar seekBar) {',
-        '                // No action when tracking stops.',
-        '            }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onTextChanged' && component.kind === 'spinner') {
-      const local = 'spinnerEvent_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        Spinner ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {',
-        '            @Override',
-        '            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {',
-        '                ' + methodName + '();',
-        '            }',
-        '',
-        '            @Override',
-        '            public void onNothingSelected(AdapterView<?> parent) {',
-        '                // No action when the selection is cleared.',
-        '            }',
-        '        });',
-        ''
-      )
-    } else if (trigger === 'onCheckedChanged' && ['switch', 'checkbox', 'radio'].includes(component.kind)) {
-      const local = 'check_' + viewId + '_' + safeResourceName(event.id)
-      componentBindings.push(
-        '        CompoundButton ' + local + ' = findViewById(R.id.' + viewId + ');',
-        '        ' + local + '.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {',
-        '            @Override',
-        '            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {',
-        '                ' + methodName + '();',
-        '            }',
-        '        });',
-        ''
-      )
-    }
-  }
-
-  const legacyButtonBindings: string[] = []
+  const defaultButtonBindings: string[] = []
   for (const component of components.filter((item) => item.kind === 'button' || item.kind === 'materialButton')) {
     const viewId = componentIds.get(component.id)
-    if (!viewId || events.some((event) => event.componentId === component.id && (event.trigger ?? 'onClick') === 'onClick')) continue
+    const hasTypedClickListener = programState?.eventInstances.some((instance) => {
+      if (instance.ownerId !== component.id) return false
+      const definition = programming?.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)
+      return definition?.name.toLowerCase() === 'onclick'
+    }) ?? false
+    if (!viewId || hasTypedClickListener) continue
     if (component.onClickAction === 'message') {
-      legacyButtonBindings.push(
+      defaultButtonBindings.push(
         '        // 1. Find the view after setContentView',
         '        Button myButton_' + viewId + ' = findViewById(R.id.' + viewId + ');',
         '        // 2. Add the OnClickListener',
@@ -857,7 +560,7 @@ const activitySource = (
       )
     } else if (component.onClickAction === 'navigate' && component.targetScreenId) {
       const target = classNamesByScreenId.get(component.targetScreenId)
-      if (target) legacyButtonBindings.push(
+      if (target) defaultButtonBindings.push(
         '        // 1. Find the view after setContentView',
         '        Button myButton_' + viewId + ' = findViewById(R.id.' + viewId + ');',
         '        // 2. Add the OnClickListener',
@@ -908,9 +611,58 @@ const activitySource = (
     '    @Override',
     '    protected void onCreate(Bundle savedInstanceState) {',
     '        super.onCreate(savedInstanceState);',
+    '        AppState.initialize(this);',
     '        setContentView(R.layout.activity_' + safeResourceName(screen.id) + ');'
   ]
-  source.push(...componentRequirements.initialization.map((line) => '        ' + line), ...componentBindings, ...legacyButtonBindings)
+  const viewVariableNames = new Set<string>()
+  const viewVariableBindings = components.map((component) => {
+    const viewId = componentIds.get(component.id)
+    if (!viewId) return ''
+    const baseName = safeJavaName(component.androidId || component.id, 'view')
+    let variableName = baseName
+    let suffix = 2
+    while (viewVariableNames.has(variableName)) variableName = baseName + suffix++
+    viewVariableNames.add(variableName)
+    const viewTypeByKind: Record<string, string> = {
+      text: 'android.widget.TextView',
+      image: 'android.widget.TextView',
+      button: 'android.widget.Button',
+      materialButton: 'android.widget.Button',
+      input: 'android.widget.EditText',
+      switch: 'android.widget.Switch',
+      checkbox: 'android.widget.CheckBox',
+      radio: 'android.widget.RadioButton',
+      progress: 'android.widget.ProgressBar',
+      seekbar: 'android.widget.SeekBar',
+      spinner: 'android.widget.Spinner',
+      datePicker: 'android.widget.DatePicker',
+      timePicker: 'android.widget.TimePicker',
+      calendar: 'android.widget.CalendarView',
+      rating: 'android.widget.RatingBar',
+      autoComplete: 'android.widget.AutoCompleteTextView',
+      webView: 'android.webkit.WebView',
+      videoView: 'android.widget.VideoView',
+      listView: 'android.widget.ListView',
+      gridView: 'android.widget.GridView',
+      recyclerView: 'androidx.recyclerview.widget.RecyclerView',
+      textClock: 'android.widget.TextClock',
+      scrollView: 'android.widget.ScrollView',
+      horizontalScroll: 'android.widget.HorizontalScrollView',
+      frame: 'android.widget.FrameLayout',
+      radioGroup: 'android.widget.RadioGroup',
+      materialCard: 'com.google.android.material.card.MaterialCardView',
+      swipeRefresh: 'androidx.swiperefreshlayout.widget.SwipeRefreshLayout',
+      tabLayout: 'com.google.android.material.tabs.TabLayout'
+    }
+    const viewType = viewTypeByKind[component.kind] ?? 'android.view.View'
+    return '        final ' + viewType + ' ' + variableName + ' = findViewById(R.id.' + viewId + ');'
+  }).filter(Boolean)
+  source.push(
+    ...componentRequirements.initialization.map((line) => '        ' + line),
+    ...viewVariableBindings,
+    ...componentBindings,
+    ...defaultButtonBindings
+  )
   for (const method of lifecycleCalls.get('onCreate') ?? []) source.push('        ' + method + '();')
   source.push('    }')
 
@@ -942,234 +694,51 @@ const activitySource = (
     source.push('        super.onBackPressed();', '    }')
   }
 
-  if (eventMethods.length > 0 || programMethods.length > 0 || helperClasses.length > 0) source.push('', ...[...eventMethods, ...programMethods, ...helperClasses].flatMap((method) => ['', ...method.split('\n')]))
+  if (programMethods.length > 0 || helperClasses.length > 0) source.push('', ...[...programMethods, ...helperClasses].flatMap((method) => ['', ...method.split('\n')]))
   source.push('}')
-  return source.join('\n')
-}
-
-const buildEventMethod = (
-  event: AndroidScreenEvent,
-  methodName: string,
-  classNamesByScreenId: Map<string, string>,
-  currentClassName: string,
-  componentIds: Map<string, string>
-): string => {
-  const outgoing = new Map<string, AndroidScreenEvent['edges']>()
-  for (const edge of event.edges ?? []) outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
-  const edgeTarget = (nodeId: string, port: 'next' | 'true' | 'false') =>
-    outgoing.get(nodeId)?.find((edge) => edge.port === port)?.to ?? null
-  const nextCode = (nodeId: string, port: 'next' | 'true' | 'false') => {
-    const target = edgeTarget(nodeId, port)
-    return target ? javaString(target) : 'null'
-  }
-
-  const nodeCases = event.nodes.map((node) => {
-    const lines: string[] = []
-    if (node.type === 'message') {
-      lines.push('                    Toast.makeText(this, ' + javaString(node.message || 'Button clicked!') + ', Toast.LENGTH_SHORT).show();')
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'set-variable') {
-      const variableName = (node.variableName ?? '').trim()
-      if (variableName) lines.push('                    AppState.variables.put(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'set-text') {
-      const targetId = componentIds.get(node.targetComponentId ?? '')
-      if (targetId) {
-        lines.push('                    View __target = findViewById(R.id.' + targetId + ');')
-        lines.push('                    if (__target instanceof TextView) ((TextView) __target).setText(' + javaString(node.value ?? '') + ');')
-      }
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'get-text') {
-      const targetId = componentIds.get(node.targetComponentId ?? '')
-      const variableName = (node.variableName ?? '').trim()
-      if (targetId && variableName) {
-        lines.push('                    View __source = findViewById(R.id.' + targetId + ');')
-        lines.push('                    if (__source instanceof CompoundButton) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) __source).isChecked()));')
-        lines.push('                    else if (__source instanceof TextView) AppState.variables.put(' + javaString(variableName) + ', ((TextView) __source).getText().toString());')
-        lines.push('                    else if (__source instanceof SeekBar) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((SeekBar) __source).getProgress()));')
-        lines.push('                    else if (__source instanceof Spinner) AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((Spinner) __source).getSelectedItem()));')
-      }
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'set-visibility' || node.type === 'set-enabled') {
-      const targetId = componentIds.get(node.targetComponentId ?? '')
-      if (targetId) {
-        lines.push('                    View __target = findViewById(R.id.' + targetId + ');')
-        if (node.type === 'set-visibility') lines.push('                    if (__target != null) __target.setVisibility(' + (node.value === 'gone' ? 'View.GONE' : 'View.VISIBLE') + ');')
-        else lines.push('                    if (__target != null) __target.setEnabled(' + (node.value !== 'false') + ');')
-      }
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    } else if (node.type === 'condition') {
-      const variable = 'AppState.getVariable(' + javaString(node.conditionVariable ?? '') + ')'
-      const comparison = javaString(node.conditionValue ?? '')
-      let predicate = comparison + '.equals(' + variable + ')'
-      if (node.conditionOperator === 'not-equals') predicate = '!' + predicate
-      if (node.conditionOperator === 'contains') predicate = variable + '.contains(' + comparison + ')'
-      if (node.conditionOperator === 'is-empty') predicate = variable + '.trim().isEmpty()'
-      if (node.conditionOperator === 'not-empty') predicate = '!' + variable + '.trim().isEmpty()'
-      lines.push('                    if (' + predicate + ') { __node = ' + nextCode(node.id, 'true') + '; } else { __node = ' + nextCode(node.id, 'false') + '; }')
-    } else if (node.type === 'navigate') {
-      const target = node.targetScreenId ? classNamesByScreenId.get(node.targetScreenId) : undefined
-      if (target) lines.push('                    startActivity(new Intent(' + currentClassName + '.this, ' + target + '.class));')
-      else lines.push('                    Toast.makeText(this, "Select a valid destination screen in LobbyDroid.", Toast.LENGTH_SHORT).show();')
-      lines.push('                    __node = null;')
-    } else {
-      lines.push('                    __node = ' + nextCode(node.id, 'next') + ';')
-    }
-    return '                case ' + javaString(node.id) + ': {\n' + lines.join('\n') + '\n                    break;\n                }'
-  }).join('\n')
-
-  const triggerId = event.nodes.find((node) => node.type === 'event')?.id
-  return [
-    '    private void ' + methodName + '() {',
-    '        String __node = ' + (triggerId ? javaString(triggerId) : 'null') + ';',
-    '        int __steps = 0;',
-    '        while (__node != null && __steps++ < 200) {',
-    '            switch (__node) {',
-    nodeCases,
-    '                default: {',
-    '                    __node = null;',
-    '                    break;',
-    '                }',
-    '            }',
-    '        }',
-    '        if (__steps >= 200) Toast.makeText(this, "Logic stopped after 200 steps.", Toast.LENGTH_SHORT).show();',
-    '    }'
-  ].join('\n')
-}
-
-const buildReadableEventMethod = (
-  event: AndroidScreenEvent,
-  methodName: string,
-  classNamesByScreenId: Map<string, string>,
-  currentClassName: string,
-  componentIds: Map<string, string>
-): string => {
-  const outgoing = new Map<string, AndroidScreenEvent['edges']>()
-  for (const edge of event.edges ?? []) outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
-  const nodes = new Map(event.nodes.map((node) => [node.id, node]))
-  const targetFor = (nodeId: string, port: 'next' | 'true' | 'false') =>
-    outgoing.get(nodeId)?.find((edge) => edge.port === port)?.to ?? null
-  const startId = event.nodes.find((node) => node.type === 'event')?.id
-  if (!startId) return buildEventMethod(event, methodName, classNamesByScreenId, currentClassName, componentIds)
-
-  const visiting = new Set<string>()
-  const visited = new Set<string>()
-  const hasCycle = (nodeId: string): boolean => {
-    if (visiting.has(nodeId)) return true
-    if (visited.has(nodeId)) return false
-    const node = nodes.get(nodeId)
-    if (!node) return false
-    visiting.add(nodeId)
-    const targets = node.type === 'condition'
-      ? [targetFor(nodeId, 'true'), targetFor(nodeId, 'false')]
-      : [targetFor(nodeId, 'next')]
-    for (const target of targets) {
-      if (target && hasCycle(target)) return true
-    }
-    visiting.delete(nodeId)
-    visited.add(nodeId)
-    return false
-  }
-  if (hasCycle(startId)) return buildEventMethod(event, methodName, classNamesByScreenId, currentClassName, componentIds)
-
-  const indent = (level: number) => '    '.repeat(level)
-  const emitChain = (nodeId: string | null, level: number, path: Set<string>): string[] => {
-    if (!nodeId || path.has(nodeId)) return []
-    const node = nodes.get(nodeId)
-    if (!node) return []
-    const nextPath = new Set(path).add(nodeId)
-    if (node.type === 'event') return emitChain(targetFor(node.id, 'next'), level, nextPath)
-
-    const lines: string[] = []
-    const pad = indent(level)
-    const localId = safeResourceName(node.id)
-    const componentId = componentIds.get(node.targetComponentId ?? '')
-    if (node.type === 'message') {
-      lines.push(pad + 'Toast.makeText(this, ' + javaString(node.message || 'Button clicked!') + ', Toast.LENGTH_SHORT).show();')
-    } else if (node.type === 'set-variable') {
-      const variableName = (node.variableName ?? '').trim()
-      if (variableName) lines.push(pad + 'AppState.variables.put(' + javaString(variableName) + ', ' + javaString(node.value ?? '') + ');')
-    } else if (node.type === 'set-text' && componentId) {
-      lines.push(pad + 'View target_' + localId + ' = findViewById(R.id.' + componentId + ');')
-      lines.push(pad + 'if (target_' + localId + ' instanceof TextView) {')
-      lines.push(pad + '    ((TextView) target_' + localId + ').setText(' + javaString(node.value ?? '') + ');')
-      lines.push(pad + '}')
-    } else if (node.type === 'get-text' && componentId) {
-      const variableName = (node.variableName ?? '').trim()
-      if (variableName) {
-        lines.push(pad + 'View source_' + localId + ' = findViewById(R.id.' + componentId + ');')
-        lines.push(pad + 'if (source_' + localId + ' instanceof CompoundButton) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((CompoundButton) source_' + localId + ').isChecked()));')
-        lines.push(pad + '} else if (source_' + localId + ' instanceof TextView) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', ((TextView) source_' + localId + ').getText().toString());')
-        lines.push(pad + '} else if (source_' + localId + ' instanceof SeekBar) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((SeekBar) source_' + localId + ').getProgress()));')
-        lines.push(pad + '} else if (source_' + localId + ' instanceof Spinner) {')
-        lines.push(pad + '    AppState.variables.put(' + javaString(variableName) + ', String.valueOf(((Spinner) source_' + localId + ').getSelectedItem()));')
-        lines.push(pad + '}')
-      }
-    } else if ((node.type === 'set-visibility' || node.type === 'set-enabled') && componentId) {
-      lines.push(pad + 'View target_' + localId + ' = findViewById(R.id.' + componentId + ');')
-      if (node.type === 'set-visibility') {
-        lines.push(pad + 'if (target_' + localId + ' != null) {')
-        lines.push(pad + '    target_' + localId + '.setVisibility(' + (node.value === 'gone' ? 'View.GONE' : node.value === 'invisible' ? 'View.INVISIBLE' : 'View.VISIBLE') + ');')
-        lines.push(pad + '}')
-      } else {
-        lines.push(pad + 'if (target_' + localId + ' != null) {')
-        lines.push(pad + '    target_' + localId + '.setEnabled(' + (node.value !== 'false') + ');')
-        lines.push(pad + '}')
-      }
-    } else if (node.type === 'condition') {
-      const variable = 'AppState.getVariable(' + javaString(node.conditionVariable ?? '') + ')'
-      const comparison = javaString(node.conditionValue ?? '')
-      let predicate = comparison + '.equals(' + variable + ')'
-      if (node.conditionOperator === 'not-equals') predicate = '!' + predicate
-      if (node.conditionOperator === 'contains') predicate = variable + '.contains(' + comparison + ')'
-      if (node.conditionOperator === 'is-empty') predicate = variable + '.trim().isEmpty()'
-      if (node.conditionOperator === 'not-empty') predicate = '!' + variable + '.trim().isEmpty()'
-      lines.push(pad + 'if (' + predicate + ') {')
-      lines.push(...emitChain(targetFor(node.id, 'true'), level + 1, nextPath))
-      lines.push(pad + '} else {')
-      lines.push(...emitChain(targetFor(node.id, 'false'), level + 1, nextPath))
-      lines.push(pad + '}')
-      return lines
-    } else if (node.type === 'navigate') {
-      const target = node.targetScreenId ? classNamesByScreenId.get(node.targetScreenId) : undefined
-      if (target) lines.push(pad + 'startActivity(new Intent(' + currentClassName + '.this, ' + target + '.class));')
-      else lines.push(pad + 'Toast.makeText(this, "Select a valid destination screen in LobbyDroid.", Toast.LENGTH_SHORT).show();')
-      lines.push(pad + 'return;')
-      return lines
-    }
-
-    lines.push(...emitChain(targetFor(node.id, 'next'), level, nextPath))
-    return lines
-  }
-
-  const body = emitChain(startId, 2, new Set())
-  return [
-    '    private void ' + methodName + '() {',
-    ...body,
-    '    }'
-  ].join('\n')
+  // Typed blocks can be inlined into anonymous listeners, where `this` is the listener rather than the Activity.
+  return source.join('\n').replace(
+    /android\.widget\.Toast\.makeText\(this,/g,
+    'android.widget.Toast.makeText(' + className + '.this,'
+  )
 }
 
 const powershellSdkSetup = (): string => `param(
-    [string]$SdkRoot = "$env:LOCALAPPDATA\\Android\\Sdk"
+    [string]$SdkRoot = ""
 )
+
+if ([string]::IsNullOrWhiteSpace($SdkRoot)) {
+    if ($env:ANDROID_SDK_ROOT) { $SdkRoot = $env:ANDROID_SDK_ROOT }
+    elseif ($env:ANDROID_HOME) { $SdkRoot = $env:ANDROID_HOME }
+    else { $SdkRoot = Join-Path (Join-Path $env:LOCALAPPDATA "Android") "Sdk" }
+}
 
 $ErrorActionPreference = "Stop"
 Write-Host "LobbyDroid Android SDK setup" -ForegroundColor Cyan
 Write-Host "SDK directory: $SdkRoot"
 
-$java = Get-Command java -ErrorAction SilentlyContinue
-if (-not $java) {
-    throw "Java 17 or newer is required. Install Android Studio (which includes a Java runtime) or a JDK 17+ and make java available in PATH."
+$javaExecutable = $null
+if ($env:JAVA_HOME) {
+    $javaFromHome = Join-Path $env:JAVA_HOME "bin\\java.exe"
+    if (Test-Path -LiteralPath $javaFromHome) { $javaExecutable = $javaFromHome }
+}
+if (-not $javaExecutable) {
+    $javaCommand = Get-Command java -ErrorAction SilentlyContinue
+    if ($javaCommand -and $javaCommand.Source) { $javaExecutable = $javaCommand.Source }
+}
+if (-not $javaExecutable) {
+    throw "A JDK is required. Set JAVA_HOME to the JDK folder (the folder containing bin\\java.exe), or add its bin folder to PATH. LobbyDroid's Gradle 8.13 build requires JDK 17 through 23; JDK 17 is recommended."
 }
 
-$versionText = (& java -version 2>&1 | Out-String)
-if ($versionText -match 'version "?([0-9]+)') {
-    if ([int]$Matches[1] -lt 17) { throw "Java 17 or newer is required. Found: $versionText" }
+$versionText = (& $javaExecutable -version 2>&1 | Out-String)
+if ($versionText -notmatch 'version\\s+"(?<major>[0-9]+)') {
+    throw "Could not read the Java version from: $javaExecutable. Output: $versionText"
 }
+$javaMajor = [int]$Matches['major']
+if ($javaMajor -lt 17 -or $javaMajor -gt 23) {
+    throw "Unsupported Java runtime $javaMajor. This project uses Gradle 8.13, which supports running on Java 17 through 23. Install JDK 17 (recommended), set JAVA_HOME to its installation folder, and open a new PowerShell window. Detected: $versionText"
+}
+Write-Host "Java runtime: JDK $javaMajor ($javaExecutable)" -ForegroundColor Green
 
 New-Item -ItemType Directory -Force -Path $SdkRoot | Out-Null
 $cmdlineTools = Join-Path $SdkRoot "cmdline-tools"
@@ -1212,15 +781,55 @@ if ($androidCli) {
     if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
 }
 
-$projectRoot = (Get-Location).Path
+$projectRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+if (-not (Test-Path -LiteralPath (Join-Path $projectRoot "gradlew.bat"))) {
+    throw "The generated Gradle launcher was not found beside this setup script: $projectRoot"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $SdkRoot "platforms\\android-36\\android.jar"))) {
+    throw "Android SDK API 36 is missing under $SdkRoot. Confirm that the SDK package installation completed."
+}
+
+$env:ANDROID_HOME = $SdkRoot
+$env:ANDROID_SDK_ROOT = $SdkRoot
 $sdkForProperties = [System.IO.Path]::GetFullPath($SdkRoot).Replace([char]92, [char]47)
-Set-Content -Path (Join-Path $projectRoot "local.properties") -Value "sdk.dir=$sdkForProperties" -Encoding ASCII
-Write-Host "SDK configured. local.properties has been written to the project root." -ForegroundColor Green
+$propertiesPath = Join-Path $projectRoot "local.properties"
+[System.IO.File]::WriteAllText($propertiesPath, "sdk.dir=$sdkForProperties" + [Environment]::NewLine, [System.Text.Encoding]::ASCII)
+Set-Location $projectRoot
+Write-Host "SDK configured. local.properties: $propertiesPath" -ForegroundColor Green
+Write-Host "Project directory: $projectRoot"
 Write-Host "Build with: .\\gradlew.bat assembleDebug"
 `
 
 const gradlewBat = `@echo off
 setlocal
+set "JAVA_EXE="
+if defined JAVA_HOME (
+  if exist "%JAVA_HOME%\\bin\\java.exe" set "JAVA_EXE=%JAVA_HOME%\\bin\\java.exe"
+)
+if not defined JAVA_EXE (
+  for %%J in (java.exe) do set "JAVA_EXE=%%~$PATH:J"
+)
+if not defined JAVA_EXE (
+  echo ERROR: Java was not found. Set JAVA_HOME to a JDK folder or add its bin folder to PATH.
+  exit /b 1
+)
+for %%J in ("%JAVA_EXE%") do set "JAVA_DIR=%%~dpJ"
+set "PATH=%JAVA_DIR%;%PATH%"
+set "JAVA_VERSION="
+for /f "tokens=3" %%v in ('java -version 2^>^&1') do if not defined JAVA_VERSION set "JAVA_VERSION=%%~v"
+if not defined JAVA_VERSION (
+  echo ERROR: Could not read the Java version from "%JAVA_EXE%".
+  exit /b 1
+)
+for /f "tokens=1 delims=." %%v in ("%JAVA_VERSION%") do set "JAVA_MAJOR=%%v"
+if %JAVA_MAJOR% LSS 17 (
+  echo ERROR: JDK 17 through 23 is required. Detected Java %JAVA_MAJOR%. Install JDK 17.
+  exit /b 1
+)
+if %JAVA_MAJOR% GTR 23 (
+  echo ERROR: Gradle 8.13 supports Java 17 through 23, not Java %JAVA_MAJOR%. Install JDK 17 (recommended).
+  exit /b 1
+)
 set "GRADLE_VERSION=${GRADLE_VERSION}"
 set "GRADLE_BASE=%USERPROFILE%\\.gradle\\lobbydroid"
 set "GRADLE_HOME=%GRADLE_BASE%\\gradle-%GRADLE_VERSION%"
@@ -1242,8 +851,7 @@ GRADLE_HOME="$GRADLE_BASE/gradle-$GRADLE_VERSION"
 if [ ! -x "$GRADLE_HOME/bin/gradle" ]; then
   echo "Downloading Gradle $GRADLE_VERSION for the first build..."
   mkdir -p "$GRADLE_BASE"
-  TMP_DIR="$TMPDIR"
-  if [ -z "$TMP_DIR" ]; then TMP_DIR="/tmp"; fi
+  TMP_DIR="\${TMPDIR:-/tmp}"
   ARCHIVE="$TMP_DIR/lobbydroid-gradle-$GRADLE_VERSION.zip"
   curl -fL "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$ARCHIVE"
   unzip -q -o "$ARCHIVE" -d "$GRADLE_BASE"
@@ -1413,14 +1021,36 @@ ${manifestActivities}
     .join('\n')
   add(`app/src/main/java/${packagePath}/AppState.java`, `package ${packageName};
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import java.util.HashMap;
 import java.util.Map;
 
 public final class AppState {
+    private static final String PREFERENCES_NAME = "lobbydroid_app_state";
     public static final Map<String, String> variables = new HashMap<>();
+    private static SharedPreferences preferences;
 
     static {
 ${initialVariableEntries}
+    }
+
+    public static synchronized void initialize(Context context) {
+        preferences = context.getApplicationContext().getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
+        for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
+            if (entry.getValue() instanceof String) {
+                variables.put(entry.getKey(), (String) entry.getValue());
+            }
+        }
+    }
+
+    public static synchronized void setVariable(String name, String value) {
+        String safeValue = value == null ? "" : value;
+        variables.put(name, safeValue);
+        if (preferences != null) {
+            preferences.edit().putString(name, safeValue).apply();
+        }
     }
 
     public static String getVariable(String name) {
@@ -1442,12 +1072,12 @@ ${initialVariableEntries}
         add(`app/src/main/res/drawable/bg_${drawableId}.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n    <solid android:color="${validColor(component.background, '#FFFFFF')}" />\n    <corners android:radius="${Math.max(0, component.cornerRadius ?? 0)}dp" />\n</shape>\n`)
       }
     }
-    add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId, project.customEvents ?? [], project.programming))
+    add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId, project.programming))
     add(`app/src/main/res/layout/activity_${safeResourceName(screen.id)}.xml`, buildLayoutXml(screen))
   }
 
   add('tools/setup-android-sdk.ps1', powershellSdkSetup())
-  add('local.properties.example', 'sdk.dir=C:/Users/YourUser/AppData/Local/Android/Sdk\n')
+  add('local.properties.example', '# Copy to local.properties and replace this with your Android SDK path.\nsdk.dir=C:/Android/Sdk\n')
   add('.gitignore', `.gradle/
 build/
 app/build/
@@ -1463,7 +1093,7 @@ This project was generated by LobbyDroid.
 
 ## Requirements
 
-- JDK 17 or newer
+- JDK 17 through 23 (JDK 17 is recommended)
 - Android SDK Platform 36
 - Android SDK Build Tools 35.0.0
 - Android SDK Platform Tools
@@ -1498,7 +1128,7 @@ Open this folder as an existing project. Android Studio will sync the Gradle pro
 
 - Generated Java and XML are a starting point and should be reviewed before release.
 - Image components are emitted as visual placeholders until image assets are supported by the exporter.
-- App variables currently live in process memory; persistent storage and a broader Android component runtime are planned.
+- App variables are persisted locally with Android SharedPreferences. Structured databases and cloud synchronization require additional app-specific setup.
 - The first build downloads the Gradle distribution and Android Gradle Plugin dependencies.
 `)
 

@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowDown, ArrowUp, Blocks, Braces, ChevronRight, Component as ComponentIcon,
   FileCode2, Layers3, Plus, Save, Trash2, Upload, Workflow, X
@@ -97,7 +97,6 @@ const fieldLabel = (label: string, value: string, onChange: (value: string) => v
 export default function ProgramStudio({ model, activityId, activityName, screenComponents, onChange, onOpenGeneratedCode }: ProgramStudioProps) {
   const [section, setSection] = useState<StudioSection>('workspace')
   const [selectedPaletteId, setSelectedPaletteId] = useState(model.palettes[0]?.id ?? '')
-  const [workspacePaletteSearch, setWorkspacePaletteSearch] = useState('')
   const [workspaceBlockSearch, setWorkspaceBlockSearch] = useState('')
   const [selectedBlockId, setSelectedBlockId] = useState(model.blockDefinitions[0]?.id ?? '')
   const [blockDraft, setBlockDraft] = useState<BlockDefinition>(() => model.blockDefinitions[0] ?? emptyBlock(model.palettes[0]?.id ?? '', '#4C9BE8'))
@@ -123,15 +122,16 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   const activity: ActivityProgrammingState = model.activities[activityId] ?? {
     activityId, componentInstances: [], eventInstances: [], blocks: {}
   }
+  useEffect(() => {
+    if (!model.palettes.some((item) => item.id === selectedPaletteId)) {
+      setSelectedPaletteId(model.palettes[0]?.id ?? '')
+    }
+  }, [model.palettes, selectedPaletteId])
   const selectedPalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
   const visibleWorkspacePalettes = model.palettes
-    .filter((palette) => palette.name.toLowerCase().includes(workspacePaletteSearch.toLowerCase()))
+    .filter((palette) => palette.id === selectedPaletteId)
     .slice()
     .sort((a, b) => a.order - b.order)
-  const workspacePalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
-  const workspacePaletteBlocks = workspacePalette
-    ? model.blockDefinitions.filter((item) => item.paletteId === workspacePalette.id && item.name.toLowerCase().includes(workspaceBlockSearch.toLowerCase()))
-    : []
   const missingComponentNames = (definition: BlockDefinition) => {
     const providerIds = model.componentDefinitions.filter((component) => component.blockIds.includes(definition.id)).map((component) => component.id)
     const requiredIds = [...new Set([...(definition.requiredComponentIds ?? []), ...providerIds])]
@@ -715,7 +715,6 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       commit(next)
       const firstImportedPalette = imported.palettes.find((item) => item.id.startsWith('sketchware-palette-')) ?? imported.palettes[0]
       setSelectedPaletteId(firstImportedPalette?.id ?? '')
-      setWorkspacePaletteSearch('')
       setWorkspaceBlockSearch('')
       setSelectedBlockId(imported.blockDefinitions.find((item) => item.id.startsWith('sketchware-block-'))?.id ?? imported.blockDefinitions[0]?.id ?? '')
       setSelectedGroupId(imported.eventGroups.find((item) => item.id.startsWith('sketchware-event-group-'))?.id ?? imported.eventGroups[0]?.id ?? '')
@@ -853,7 +852,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   return (
     <section className="program-studio page-enter">
       <div className="ps-heading">
-        <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Sketchware Logic Builder</h2><p>This is the primary logic editor: attach an event, add palette blocks, and compile them into this Activity's Java callbacks. Legacy Graph is kept only for older projects.</p></div>
+        <div><div className="eyebrow"><span className="status-dot" /> PROJECT PROGRAMMING MODEL</div><h2>Sketchware Logic Builder</h2><p>Attach events, add typed blocks, and compile them into this Activity's Java callbacks.</p></div>
         <div className="ps-heading-actions">
           <div className="ps-heading-meta"><span>{model.palettes.length} palettes</span><span>{model.blockDefinitions.length} blocks</span><span>{model.componentDefinitions.length} components</span></div>
           <div className="ps-heading-actions-row"><button className="ps-primary" onClick={onOpenGeneratedCode}><FileCode2 size={14}/> View generated Java</button><label className="ps-import-button"><Upload size={14}/> Import Sketchware catalog<input type="file" accept=".json,application/json" multiple onChange={(event) => { void importCatalogFiles(event.target.files); event.currentTarget.value = '' }}/></label></div>
@@ -877,8 +876,27 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       </div>}
 
       {section === 'blocks' && <div className="ps-manager-grid">
-        <aside className="ps-list-panel"><div className="ps-panel-heading">BLOCK DEFINITIONS <small>{model.blockDefinitions.length}</small></div>
-          {model.palettes.map((palette) => <Fragment key={palette.id}><div className="ps-subheading">{palette.name}</div>{model.blockDefinitions.filter((item) => item.paletteId === palette.id).map((item) => <button key={item.id} className={selectedBlockId === item.id ? 'ps-list-item selected' : 'ps-list-item'} onClick={() => selectBlock(item)}><i style={{ background: item.color }} /><span><b>{item.name}</b><small>{item.kind} · {item.opcode}</small></span></button>)}</Fragment>)}
+        <aside className="ps-list-panel ps-block-definition-list"><div className="ps-panel-heading">BLOCK DEFINITIONS <small>{model.blockDefinitions.length}</small></div>
+          <p className="ps-list-hint">Open a category to browse and edit its blocks.</p>
+          {model.palettes.slice().sort((a, b) => a.order - b.order).map((palette) => {
+            const definitions = model.blockDefinitions.filter((item) => item.paletteId === palette.id)
+            return <details className="ps-block-accordion" key={palette.id} open={palette.id === selectedPaletteId}>
+              <summary onClick={() => setSelectedPaletteId(palette.id)}>
+                <i style={{ background: palette.color }} />
+                <span>{palette.name}</span>
+                <small>{definitions.length}</small>
+                <ChevronRight size={13} className="ps-accordion-chevron" />
+              </summary>
+              <div className="ps-block-accordion-content">
+                {definitions.map((item) => <button key={item.id} className={selectedBlockId === item.id ? 'ps-list-item selected' : 'ps-list-item'} onClick={() => { selectBlock(item); setSelectedPaletteId(palette.id) }}>
+                  <i style={{ background: item.color }} />
+                  <span><b>{item.name}</b><small>{item.kind} · {item.opcode}</small></span>
+                </button>)}
+                {definitions.length === 0 && <div className="ps-empty-note">No blocks in this category yet.</div>}
+                <button className="ps-accordion-add" onClick={() => { setSelectedPaletteId(palette.id); const draft = emptyBlock(palette.id, palette.color); setSelectedBlockId(draft.id); setBlockDraft(draft) }}><Plus size={12} /> Add to {palette.name}</button>
+              </div>
+            </details>
+          })}
           <button className="ps-outline-action" onClick={startNewBlock}><Plus size={14} /> Create block definition</button>
         </aside>
         <div className="ps-detail-panel">
@@ -986,6 +1004,35 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
 
       {section === 'workspace' && <div className="ps-workspace">
         <aside className="ps-workspace-sidebar">
+          <div className="ps-divider" />
+          <div className="ps-panel-heading">PALETTES <small>{model.palettes.length}</small></div>
+          {model.palettes.length < 100 && <div className="ps-catalog-prompt"><b>Full Sketchware catalog not loaded</b><span>Import block.json, palette.json, component.json, events.json and listeners.json using the button above to load the full palette and block library.</span></div>}
+          <label className="ps-workspace-palette-select"><span>SELECT PALETTE</span><select aria-label="Select palette to work with" value={selectedPaletteId} onChange={(event) => setSelectedPaletteId(event.target.value)}><option value="" disabled>Choose a palette…</option>{model.palettes.slice().sort((a, b) => a.order - b.order).map((palette) => <option key={palette.id} value={palette.id}>{palette.name}</option>)}</select></label>
+          <input className="ps-palette-search" aria-label="Search blocks" placeholder="Search blocks…" value={workspaceBlockSearch} onChange={(event) => setWorkspaceBlockSearch(event.target.value)} />
+          <div className="ps-workspace-accordion-list">
+            {visibleWorkspacePalettes.map((palette) => {
+              const definitions = model.blockDefinitions.filter((item) => item.paletteId === palette.id
+                && (item.name + ' ' + item.spec + ' ' + item.opcode).toLowerCase().includes(workspaceBlockSearch.toLowerCase()))
+              const total = model.blockDefinitions.filter((item) => item.paletteId === palette.id).length
+              return <details className="ps-workspace-palette-group" key={palette.id} open={palette.id === selectedPaletteId}>
+                <summary onClick={() => setSelectedPaletteId(palette.id)}>
+                  <i style={{ background: palette.color }} />
+                  <span>{palette.name}</span>
+                  <small>{workspaceBlockSearch ? definitions.length + ' / ' + total : total}</small>
+                  <ChevronRight size={12} className="ps-accordion-chevron" />
+                </summary>
+                <div className="ps-workspace-block-list">
+                  {definitions.map((definition) => <button key={definition.id} className={'ps-workspace-block ' + definition.kind} style={{ background: definition.color }} onClick={() => addPaletteBlock(definition.id)} disabled={definition.kind === 'statement' && !selectedEventInstance} title={definition.spec || definition.description}>
+                    <span>{definition.spec || definition.name}</span>
+                    <small>{blockUnavailableReason(definition) || (definition.kind + (definition.outputType ? ' · ' + definition.outputType : ''))}</small>
+                  </button>)}
+                  {definitions.length === 0 && <div className="ps-empty-note">No matching blocks in this category.</div>}
+                </div>
+              </details>
+            })}
+            {visibleWorkspacePalettes.length === 0 && <div className="ps-empty-note">No matching categories.</div>}
+          </div>
+          <div className="ps-divider" />
           <div className="ps-panel-heading">EVENT WORKSPACES <small>{eventInstances.length}</small></div>
           {eventInstances.map((instance) => <button className={selectedEventInstance?.id === instance.id ? 'ps-workspace-event active' : 'ps-workspace-event'} key={instance.id} onClick={() => setWorkspaceEventId(instance.id)}>
             <b>{model.eventDefinitions.find((item) => item.id === instance.eventDefinitionId)?.name ?? 'Unknown event'}</b>
@@ -1003,29 +1050,6 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
             </select>}
             <button className="ps-primary" onClick={addEventInstance} disabled={!eventToAdd}><Plus size={14} /> Add event workspace</button>
           </div>
-          <div className="ps-divider" />
-          <div className="ps-panel-heading">PALETTES <small>{model.palettes.length}</small></div>
-          {model.palettes.length < 100 && <div className="ps-catalog-prompt"><b>Full Sketchware catalog not loaded</b><span>Import block.json, palette.json, component.json, events.json and listeners.json using the button above to load the full palette and block library.</span></div>}
-          <input className="ps-palette-search" aria-label="Search palettes" placeholder="Search palettes…" value={workspacePaletteSearch} onChange={(event) => setWorkspacePaletteSearch(event.target.value)} />
-          <div className="ps-workspace-palette-list">
-            {visibleWorkspacePalettes.map((palette) => <button key={palette.id} className={selectedPaletteId === palette.id ? 'ps-workspace-palette active' : 'ps-workspace-palette'} onClick={() => setSelectedPaletteId(palette.id)}>
-              <i style={{ background: palette.color }} />
-              <span>{palette.name}</span>
-              <small>{model.blockDefinitions.filter((block) => block.paletteId === palette.id).length}</small>
-            </button>)}
-            {visibleWorkspacePalettes.length === 0 && <div className="ps-empty-note">No matching palettes.</div>}
-          </div>
-          {workspacePalette && <div className="ps-workspace-block-browser">
-            <div className="ps-panel-heading"><span>{workspacePalette.name.toUpperCase()} BLOCKS</span><small>{workspacePaletteBlocks.length}</small></div>
-            <input className="ps-palette-search" aria-label="Search blocks in palette" placeholder="Search blocks…" value={workspaceBlockSearch} onChange={(event) => setWorkspaceBlockSearch(event.target.value)} />
-            <div className="ps-workspace-block-list">
-              {workspacePaletteBlocks.map((definition) => <button key={definition.id} className={'ps-workspace-block ' + definition.kind} style={{ background: definition.color }} onClick={() => addPaletteBlock(definition.id)} disabled={definition.kind === 'statement' && !selectedEventInstance} title={definition.spec || definition.description}>
-                <span>{definition.spec || definition.name}</span>
-                <small>{blockUnavailableReason(definition) || (definition.kind + (definition.outputType ? ' · ' + definition.outputType : ''))}</small>
-              </button>)}
-              {workspacePaletteBlocks.length === 0 && <div className="ps-empty-note">This palette has no blocks matching the search.</div>}
-            </div>
-          </div>}
           <div className="ps-empty-note">Choose a palette, then click a block to add it to the selected event. Statement blocks append to the stack; value blocks attach to the next compatible empty input.</div>
         </aside>
         <main className="ps-workspace-main">

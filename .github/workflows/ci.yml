@@ -23,3 +23,54 @@ jobs:
         run: npm run typecheck
       - name: Build web app
         run: npm run build
+  android-export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Locate Android SDK command-line tools
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "Android SDK not found at $SDK_ROOT"
+            exit 1
+          fi
+          SDK_MANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDK_MANAGER" ]; then
+            echo "sdkmanager was not found under $SDK_ROOT/cmdline-tools"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDK_MANAGER")" >> "$GITHUB_PATH"
+          echo "Using SDK: $SDK_ROOT"
+          echo "Using sdkmanager: $SDK_MANAGER"
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          LICENSE_ANSWERS="$(printf 'y\\n%.0s' {1..100})"
+          sdkmanager --sdk_root="$ANDROID_HOME" --licenses <<< "$LICENSE_ANSWERS"
+      - name: Install Android SDK packages
+        shell: bash
+        run: sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;35.0.0" "platform-tools"
+      - name: Install dependencies
+        run: npm install
+      - name: Generate Android project and check source bindings
+        run: npm run test:android-export -- "$RUNNER_TEMP/lobbydroid-android-smoke"
+      - name: Compile generated debug APK
+        working-directory: ${{ runner.temp }}/lobbydroid-android-smoke
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+          test -f app/build/outputs/apk/debug/app-debug.apk
+
