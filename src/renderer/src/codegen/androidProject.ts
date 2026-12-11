@@ -1202,8 +1202,14 @@ const buildReadableEventMethod = (
 }
 
 const powershellSdkSetup = (): string => `param(
-    [string]$SdkRoot = "$env:LOCALAPPDATA\\Android\\Sdk"
+    [string]$SdkRoot = ""
 )
+
+if ([string]::IsNullOrWhiteSpace($SdkRoot)) {
+    if ($env:ANDROID_SDK_ROOT) { $SdkRoot = $env:ANDROID_SDK_ROOT }
+    elseif ($env:ANDROID_HOME) { $SdkRoot = $env:ANDROID_HOME }
+    else { $SdkRoot = Join-Path (Join-Path $env:LOCALAPPDATA "Android") "Sdk" }
+}
 
 $ErrorActionPreference = "Stop"
 Write-Host "LobbyDroid Android SDK setup" -ForegroundColor Cyan
@@ -1211,7 +1217,7 @@ Write-Host "SDK directory: $SdkRoot"
 
 $javaExecutable = $null
 if ($env:JAVA_HOME) {
-    $javaFromHome = Join-Path $env:JAVA_HOME "bin\java.exe"
+    $javaFromHome = Join-Path $env:JAVA_HOME "bin\\java.exe"
     if (Test-Path -LiteralPath $javaFromHome) { $javaExecutable = $javaFromHome }
 }
 if (-not $javaExecutable) {
@@ -1223,7 +1229,7 @@ if (-not $javaExecutable) {
 }
 
 $versionText = (& $javaExecutable -version 2>&1 | Out-String)
-if ($versionText -notmatch 'version\s+"(?<major>[0-9]+)') {
+if ($versionText -notmatch 'version\\s+"(?<major>[0-9]+)') {
     throw "Could not read the Java version from: $javaExecutable. Output: $versionText"
 }
 $javaMajor = [int]$Matches['major']
@@ -1282,6 +1288,32 @@ Write-Host "Build with: .\\gradlew.bat assembleDebug"
 
 const gradlewBat = `@echo off
 setlocal
+set "JAVA_EXE="
+if defined JAVA_HOME (
+  if exist "%JAVA_HOME%\\bin\\java.exe" set "JAVA_EXE=%JAVA_HOME%\\bin\\java.exe"
+)
+if not defined JAVA_EXE (
+  for %%J in (java.exe) do set "JAVA_EXE=%%~$PATH:J"
+)
+if not defined JAVA_EXE (
+  echo ERROR: Java was not found. Set JAVA_HOME to a JDK folder or add its bin folder to PATH.
+  exit /b 1
+)
+set "JAVA_VERSION="
+for /f "tokens=3" %%v in ('"%JAVA_EXE%" -version 2^>^&1 ^| findstr /i "version"') do set "JAVA_VERSION=%%~v"
+if not defined JAVA_VERSION (
+  echo ERROR: Could not read the Java version from "%JAVA_EXE%".
+  exit /b 1
+)
+for /f "tokens=1 delims=." %%v in ("%JAVA_VERSION%") do set "JAVA_MAJOR=%%v"
+if %JAVA_MAJOR% LSS 17 (
+  echo ERROR: JDK 17 through 23 is required. Detected Java %JAVA_MAJOR%. Install JDK 17.
+  exit /b 1
+)
+if %JAVA_MAJOR% GTR 23 (
+  echo ERROR: Gradle 8.13 supports Java 17 through 23, not Java %JAVA_MAJOR%. Install JDK 17 (recommended).
+  exit /b 1
+)
 set "GRADLE_VERSION=${GRADLE_VERSION}"
 set "GRADLE_BASE=%USERPROFILE%\\.gradle\\lobbydroid"
 set "GRADLE_HOME=%GRADLE_BASE%\\gradle-%GRADLE_VERSION%"
