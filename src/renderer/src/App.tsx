@@ -270,6 +270,7 @@ function App() {
   })
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(() => components[0]?.id ?? null)
   const [selectedDeviceId, setSelectedDeviceId] = useState('pixel-8')
+  const [previewZoom, setPreviewZoom] = useState(100)
   const [componentSearch, setComponentSearch] = useState('')
   const [importError, setImportError] = useState('')
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
@@ -288,7 +289,11 @@ function App() {
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const selectedDevice = phoneDisplayPresets.find((device) => device.id === selectedDeviceId) ?? phoneDisplayPresets[0]
   const deviceScale = 0.53
-  const deviceFrameStyle = { width: Math.round(selectedDevice.viewportWidth * deviceScale), height: Math.round(selectedDevice.viewportHeight * deviceScale) }
+  const deviceBaseWidth = Math.round(selectedDevice.viewportWidth * deviceScale)
+  const deviceBaseHeight = Math.round(selectedDevice.viewportHeight * deviceScale)
+  const deviceZoomFactor = previewZoom / 100
+  const deviceFrameStyle = { width: deviceBaseWidth, height: deviceBaseHeight, transform: `scale(${deviceZoomFactor})`, transformOrigin: 'top left' }
+  const deviceFrameViewportStyle = { width: Math.round(deviceBaseWidth * deviceZoomFactor), height: Math.round(deviceBaseHeight * deviceZoomFactor) }
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
   const activeProgramState = activeProjectRecord?.programming?.activities[activeScreen?.id ?? '']
@@ -1103,9 +1108,9 @@ function App() {
                       {phoneDisplayPresets.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
                     </select>
                     <ChevronDown size={12} />
-                  </label><span className="zoom-label">100%</span></div></div>
+                  </label><label className="preview-zoom-control"><span>ZOOM</span><input type="range" min="75" max="200" step="5" value={previewZoom} aria-label="Preview zoom" onChange={(event) => setPreviewZoom(Number(event.target.value))} /><output>{previewZoom}%</output></label><button className="preview-zoom-reset" onClick={() => setPreviewZoom(100)} disabled={previewZoom === 100}>Reset</button></div></div>
                 <div className="device-stage" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }} onDrop={handleCanvasDrop}>
-                  <div className={"device-frame " + selectedDevice.frameStyle} style={deviceFrameStyle}><div className="device-notch" /><div className="device-content">
+                  <div className="device-frame-zoom-wrapper" style={deviceFrameViewportStyle}><div className={"device-frame " + selectedDevice.frameStyle} style={deviceFrameStyle}><div className="device-notch" /><div className="device-content">
                     <div className="preview-status"><span>9:41</span><span>●●●</span></div>
                     <div className="preview-appbar">{activeProject} <span>⋮</span></div>
                     {previewNotice && <div className="preview-toast" role="status">{previewNotice}</div>}
@@ -1113,7 +1118,7 @@ function App() {
                       {components.filter((item) => !item.parentId).length === 0 && <div className="canvas-empty">Drag components here<br /><span>or choose one from the left panel</span></div>}
                       {components.filter((item) => !item.parentId).map((component) => renderScreenComponent(component))}
                     </div>
-                  </div></div>
+                  </div></div></div>
                 </div>
                 <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{activeScreen?.name ?? 'MainActivity'} · {components.length} components · {selectedDevice.display} · {selectedDevice.viewportWidth} × {selectedDevice.viewportHeight} dp · {selectedDevice.resolution}</span></div>
               </div>
