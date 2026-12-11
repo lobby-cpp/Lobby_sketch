@@ -114,6 +114,7 @@ interface ProjectScreen {
   id: string
   name: string
   components: ScreenComponent[]
+  archivedGraphEvents?: unknown[]
 }
 
 interface CustomWidgetDefinition {
@@ -121,6 +122,7 @@ interface CustomWidgetDefinition {
   name: string
   description: string
   components: ScreenComponent[]
+  archivedGraphEvents?: unknown[]
 }
 
 interface LobbyProject {
@@ -130,6 +132,7 @@ interface LobbyProject {
   screens: ProjectScreen[]
   variables: Record<string, string>
   customWidgets?: CustomWidgetDefinition[]
+  archivedLegacyGraph?: { customEvents?: unknown; customBlocks?: unknown }
   programming?: ProgrammingProjectModel
   updatedAt: string
 }
@@ -182,16 +185,34 @@ const loadWorkspace = (): WorkspaceSnapshot => {
           .filter((project: any) => project && typeof project.id === 'string' && typeof project.name === 'string' && Array.isArray(project.screens))
           .map((project: any) => {
             const normalizedProject = { ...project }
+            const archivedLegacyGraph = {
+              ...(Array.isArray(project.customEvents) ? { customEvents: project.customEvents } : {}),
+              ...(Array.isArray(project.customBlocks) ? { customBlocks: project.customBlocks } : {})
+            }
             delete normalizedProject.customEvents
             delete normalizedProject.customBlocks
+            const customWidgets = Array.isArray(project.customWidgets)
+              ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => {
+                const normalized = { ...widget }
+                if (Array.isArray(normalized.events)) normalized.archivedGraphEvents = normalized.events
+                delete normalized.events
+                return { ...normalized, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components) }
+              })
+              : []
             return {
             ...normalizedProject,
+            ...(Object.keys(archivedLegacyGraph).length ? { archivedLegacyGraph: { ...(project.archivedLegacyGraph ?? {}), ...archivedLegacyGraph } } : {}),
             variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
-            customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => { const normalized = { ...widget }; delete normalized.events; return { ...normalized, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components) } }) : [],
+            customWidgets,
             programming: normalizeProgrammingModel(project.programming, project.screens.filter((screen: any) => screen && typeof screen.id === 'string').map((screen: any) => ({ id: screen.id, name: screen.name }))),
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
-              .map((screen: any) => { const normalized = { ...screen }; delete normalized.events; return { ...normalized, components: normalizeComponents(screen.components) } })
+              .map((screen: any) => {
+                const normalized = { ...screen }
+                if (Array.isArray(normalized.events)) normalized.archivedGraphEvents = normalized.events
+                delete normalized.events
+                return { ...normalized, components: normalizeComponents(screen.components) }
+              })
             }
           })
           .filter((project: LobbyProject) => project.screens.length > 0)
@@ -923,7 +944,8 @@ function App() {
         return {
           id,
           name: typeof screen?.name === 'string' ? screen.name : 'MainActivity',
-          components: normalizeComponents(screen?.components)
+          components: normalizeComponents(screen?.components),
+          archivedGraphEvents: Array.isArray(screen?.events) ? screen.events : undefined
         }
       })
       const sourceProgramming = source.programming && typeof source.programming === 'object' ? source.programming : undefined
@@ -952,7 +974,12 @@ function App() {
         updatedAt: new Date().toISOString(),
         screens: importedScreens,
         variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {},
-        customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ id: typeof widget.id === 'string' ? widget.id : makeId('widget'), name: widget.name, description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components) })) : [],
+        customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ id: typeof widget.id === 'string' ? widget.id : makeId('widget'), name: widget.name, description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), archivedGraphEvents: Array.isArray(widget.events) ? widget.events : undefined })) : [],
+        archivedLegacyGraph: {
+          ...(Array.isArray(source.customEvents) ? { customEvents: source.customEvents } : {}),
+          ...(Array.isArray(source.customBlocks) ? { customBlocks: source.customBlocks } : {}),
+          ...(source.archivedLegacyGraph && typeof source.archivedLegacyGraph === 'object' ? source.archivedLegacyGraph : {})
+        },
 
         programming: normalizeProgrammingModel(
           sourceProgramming ? { ...sourceProgramming, activities: importedActivities } : undefined,
