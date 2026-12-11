@@ -97,7 +97,6 @@ const fieldLabel = (label: string, value: string, onChange: (value: string) => v
 export default function ProgramStudio({ model, activityId, activityName, screenComponents, onChange, onOpenGeneratedCode }: ProgramStudioProps) {
   const [section, setSection] = useState<StudioSection>('workspace')
   const [selectedPaletteId, setSelectedPaletteId] = useState(model.palettes[0]?.id ?? '')
-  const [workspacePaletteSearch, setWorkspacePaletteSearch] = useState('')
   const [workspaceBlockSearch, setWorkspaceBlockSearch] = useState('')
   const [selectedBlockId, setSelectedBlockId] = useState(model.blockDefinitions[0]?.id ?? '')
   const [blockDraft, setBlockDraft] = useState<BlockDefinition>(() => model.blockDefinitions[0] ?? emptyBlock(model.palettes[0]?.id ?? '', '#4C9BE8'))
@@ -130,7 +129,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
   }, [model.palettes, selectedPaletteId])
   const selectedPalette = model.palettes.find((item) => item.id === selectedPaletteId) ?? model.palettes[0]
   const visibleWorkspacePalettes = model.palettes
-    .filter((palette) => palette.name.toLowerCase().includes(workspacePaletteSearch.toLowerCase()))
+    .filter((palette) => palette.id === selectedPaletteId)
     .slice()
     .sort((a, b) => a.order - b.order)
   const missingComponentNames = (definition: BlockDefinition) => {
@@ -1009,7 +1008,7 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
           <div className="ps-divider" />
           <div className="ps-panel-heading">PALETTES <small>{model.palettes.length}</small></div>
           {model.palettes.length < 100 && <div className="ps-catalog-prompt"><b>Full Sketchware catalog not loaded</b><span>Import block.json, palette.json, component.json, events.json and listeners.json using the button above to load the full palette and block library.</span></div>}
-          <input className="ps-palette-search" aria-label="Search palettes" placeholder="Search palettes…" value={workspacePaletteSearch} onChange={(event) => setWorkspacePaletteSearch(event.target.value)} />
+          <label className="ps-workspace-palette-select"><span>SELECT PALETTE</span><select aria-label="Select palette to work with" value={selectedPaletteId} onChange={(event) => setSelectedPaletteId(event.target.value)}><option value="" disabled>Choose a palette…</option>{model.palettes.slice().sort((a, b) => a.order - b.order).map((palette) => <option key={palette.id} value={palette.id}>{palette.name}</option>)}</select></label>
           <input className="ps-palette-search" aria-label="Search blocks" placeholder="Search blocks…" value={workspaceBlockSearch} onChange={(event) => setWorkspaceBlockSearch(event.target.value)} />
           <div className="ps-workspace-accordion-list">
             {visibleWorkspacePalettes.map((palette) => {
