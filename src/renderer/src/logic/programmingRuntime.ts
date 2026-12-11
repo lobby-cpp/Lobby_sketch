@@ -242,7 +242,7 @@ export const executeProgrammingEvents = (
         return
       }
       visited.add(currentId)
-      const instance = blocks[currentId]
+      const instance: BlockInstance | undefined = blocks[currentId]
       const definition = instance && definitionById.get(instance.definitionId)
       if (!instance || !definition) return
       remainingSteps -= 1
