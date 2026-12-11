@@ -270,7 +270,8 @@ function App() {
   })
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(() => components[0]?.id ?? null)
   const [selectedDeviceId, setSelectedDeviceId] = useState('pixel-8')
-  const [previewZoom, setPreviewZoom] = useState(100)
+  const deviceStageRef = useRef<HTMLDivElement | null>(null)
+  const [deviceStageWidth, setDeviceStageWidth] = useState(0)
   const [componentSearch, setComponentSearch] = useState('')
   const [importError, setImportError] = useState('')
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
@@ -288,12 +289,13 @@ function App() {
   const activeProjectRecord = projects.find((project) => project.id === activeProjectId) ?? projects[0]
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const selectedDevice = phoneDisplayPresets.find((device) => device.id === selectedDeviceId) ?? phoneDisplayPresets[0]
-  const deviceScale = 0.53
+  const deviceScale = deviceStageWidth > 0
+    ? Math.min(1.25, Math.max(0.35, (deviceStageWidth - 32) / selectedDevice.viewportWidth))
+    : 0.53
   const deviceBaseWidth = Math.round(selectedDevice.viewportWidth * deviceScale)
   const deviceBaseHeight = Math.round(selectedDevice.viewportHeight * deviceScale)
-  const deviceZoomFactor = previewZoom / 100
-  const deviceFrameStyle = { width: deviceBaseWidth, height: deviceBaseHeight, transform: `scale(${deviceZoomFactor})`, transformOrigin: 'top left' }
-  const deviceFrameViewportStyle = { width: Math.round(deviceBaseWidth * deviceZoomFactor), height: Math.round(deviceBaseHeight * deviceZoomFactor) }
+  const deviceFrameStyle = { width: deviceBaseWidth, height: deviceBaseHeight }
+  const deviceFrameViewportStyle = { width: deviceBaseWidth, height: deviceBaseHeight }
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
   const activeProgramState = activeProjectRecord?.programming?.activities[activeScreen?.id ?? '']
@@ -306,6 +308,17 @@ function App() {
     [activeProjectRecord]
   )
   const activeGeneratedFile = generatedProjectFiles.find((file) => file.path === selectedGeneratedFile) ?? generatedProjectFiles[0] ?? null
+
+  useEffect(() => {
+    if (view !== 'designer') return
+    const stage = deviceStageRef.current
+    if (!stage) return
+    const updateWidth = () => setDeviceStageWidth(stage.clientWidth)
+    updateWidth()
+    const observer = new ResizeObserver(updateWidth)
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [view])
 
   useEffect(() => {
     let cancelled = false
@@ -1108,8 +1121,8 @@ function App() {
                       {phoneDisplayPresets.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
                     </select>
                     <ChevronDown size={12} />
-                  </label><label className="preview-zoom-control"><span>ZOOM</span><input type="range" min="75" max="200" step="5" value={previewZoom} aria-label="Preview zoom" onChange={(event) => setPreviewZoom(Number(event.target.value))} /><output>{previewZoom}%</output></label><button className="preview-zoom-reset" onClick={() => setPreviewZoom(100)} disabled={previewZoom === 100}>Reset</button></div></div>
-                <div className="device-stage" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }} onDrop={handleCanvasDrop}>
+                  </label></div></div>
+                <div className="device-stage" ref={deviceStageRef} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }} onDrop={handleCanvasDrop}>
                   <div className="device-frame-zoom-wrapper" style={deviceFrameViewportStyle}><div className={"device-frame " + selectedDevice.frameStyle} style={deviceFrameStyle}><div className="device-notch" /><div className="device-content">
                     <div className="preview-status"><span>9:41</span><span>●●●</span></div>
                     <div className="preview-appbar">{activeProject} <span>⋮</span></div>
