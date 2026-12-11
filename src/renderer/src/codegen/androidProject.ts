@@ -1077,7 +1077,7 @@ ${initialVariableEntries}
   }
 
   add('tools/setup-android-sdk.ps1', powershellSdkSetup())
-  add('local.properties.example', 'sdk.dir=C:/Users/YourUser/AppData/Local/Android/Sdk\n')
+  add('local.properties.example', '# Copy to local.properties and replace this with your Android SDK path.\nsdk.dir=C:/Android/Sdk\n')
   add('.gitignore', `.gradle/
 build/
 app/build/
