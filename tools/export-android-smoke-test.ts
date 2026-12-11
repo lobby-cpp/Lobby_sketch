@@ -1,0 +1,156 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, relative, resolve, sep } from 'node:path'
+import { generateAndroidProject } from '../src/renderer/src/codegen/androidProject'
+import { createDefaultProgrammingModel } from '../src/renderer/src/logic/programmingModel'
+
+const outputDirectory = resolve(process.argv[2] || '.tmp/android-export-smoke')
+
+const programming = createDefaultProgrammingModel([{ id: 'main-screen', name: 'Main' }])
+const activity = programming.activities['main-screen']
+activity.eventInstances.push({
+  id: 'typed-view-click',
+  eventDefinitionId: 'widget-on-click',
+  ownerId: 'chat-input',
+  rootBlockId: 'set-chat-input-text'
+})
+activity.blocks = {
+  'set-chat-input-text': {
+    id: 'set-chat-input-text',
+    definitionId: 'view-set-text',
+    fields: { view: 'chatInput' },
+    inputs: { text: 'updated-text' },
+    nextId: null,
+    x: 300,
+    y: 120,
+    mutation: {}
+  },
+  'updated-text': {
+    id: 'updated-text',
+    definitionId: 'text-literal',
+    fields: { value: 'Updated from a typed block' },
+    inputs: {},
+    nextId: null,
+    x: 80,
+    y: 250,
+    mutation: {}
+  }
+}
+
+const project = {
+  name: 'LobbyDroid Android Export Smoke Test',
+  packageName: 'com.lobbydroid.smoketest',
+  variables: { initialMessage: 'Hello from LobbyDroid' },
+  screens: [{
+    id: 'main-screen',
+    name: 'Main',
+    components: [
+      {
+        id: 'title',
+        kind: 'text',
+        text: 'Smoke test',
+        hint: '',
+        fontSize: 20,
+        textColor: '#202020',
+        background: 'transparent',
+        align: 'left' as const,
+        width: 'match_parent',
+        parentId: null
+      },
+      {
+        id: 'chat-input',
+        androidId: 'chatInput',
+        kind: 'input',
+        text: '',
+        hint: 'Type a message',
+        fontSize: 16,
+        textColor: '#202020',
+        background: '#FFFFFF',
+        align: 'left' as const,
+        width: 'match_parent',
+        parentId: null
+      },
+      {
+        id: 'send-button',
+        androidId: 'sendButton',
+        kind: 'button',
+        text: 'Send',
+        hint: '',
+        fontSize: 16,
+        textColor: '#FFFFFF',
+        background: '#6750A4',
+        align: 'center' as const,
+        width: 'match_parent',
+        parentId: null
+      }
+    ],
+    events: [{
+      id: 'legacy-send-click',
+      componentId: 'send-button',
+      trigger: 'onClick',
+      nodes: [
+        { id: 'legacy-trigger', type: 'event' },
+        { id: 'legacy-message', type: 'message', message: 'Generated legacy event works' }
+      ],
+      edges: [{
+        id: 'legacy-flow',
+        from: 'legacy-trigger',
+        to: 'legacy-message',
+        port: 'next' as const
+      }]
+    }]
+  }],
+  programming
+}
+
+const generatedFiles = generateAndroidProject(project)
+const uniquePaths = new Set(generatedFiles.map((file) => file.path))
+if (uniquePaths.size !== generatedFiles.length) {
+  throw new Error('Android export contains duplicate file paths.')
+}
+
+const generatedActivity = generatedFiles.find((file) =>
+  file.path.endsWith('/MainActivity.java')
+)?.content
+if (!generatedActivity) {
+  throw new Error('Android export did not generate MainActivity.java.')
+}
+
+const expectedJava = [
+  'final android.widget.EditText chatInput = findViewById(R.id.chatinput);',
+  'chatInput.setText("Updated from a typed block");',
+  'setOnClickListener',
+  'Generated legacy event works'
+]
+for (const expected of expectedJava) {
+  if (!generatedActivity.includes(expected)) {
+    throw new Error('Generated MainActivity.java is missing expected output: ' + expected)
+  }
+}
+
+const requiredFiles = [
+  'settings.gradle.kts',
+  'app/build.gradle.kts',
+  'app/src/main/AndroidManifest.xml',
+  'app/src/main/res/layout/activity_main_screen.xml',
+  'app/src/main/java/com/lobbydroid/smoketest/AppState.java',
+  'gradlew',
+  'gradlew.bat',
+  'tools/setup-android-sdk.ps1'
+]
+for (const path of requiredFiles) {
+  if (!uniquePaths.has(path)) throw new Error('Android export is missing required file: ' + path)
+}
+
+await rm(outputDirectory, { recursive: true, force: true })
+for (const file of generatedFiles) {
+  const destination = resolve(outputDirectory, file.path)
+  const fromOutput = relative(outputDirectory, destination)
+  if (fromOutput.startsWith('..' + sep) || fromOutput === '..') {
+    throw new Error('Generated path escaped the output directory: ' + file.path)
+  }
+  await mkdir(dirname(destination), { recursive: true })
+  await writeFile(destination, file.content, 'utf8')
+}
+
+console.log('Generated ' + generatedFiles.length + ' Android project files at ' + outputDirectory)
+console.log('Verified legacy click events, typed-block view bindings, manifest, layouts, and Gradle build files.')
