@@ -28,7 +28,7 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 
 Open a project and select **Generated Code** to preview each generated source/configuration file. Use **Export Android ZIP** to download a complete Android Gradle project that can be opened in Android Studio.
 
-The generated project includes Java Activity classes for each screen, XML layouts, an Android manifest, shared in-memory app variables, typed-block and graph-backed Activity lifecycle callbacks and component event listeners, native Android widgets, generated Android view IDs, dimensions, per-side padding and margins, layout weights, visibility and enabled attributes, optional rounded-corner drawable resources, root and app Gradle build files, Gradle properties, and a first-build Gradle bootstrap launcher.
+The generated project includes Java Activity classes for each screen, XML layouts, an Android manifest, typed Logic Builder lifecycle callbacks and component listeners, native Android widgets, generated Android view IDs, dimensions, per-side component padding and margins, layout weights, visibility and enabled attributes, optional rounded-corner drawable resources, root and app Gradle build files, Gradle properties, and a first-build Gradle bootstrap launcher. Screen roots start flush with the display; add padding to individual layouts or widgets when needed.
 
 On Windows, extract the generated ZIP, open PowerShell in the project folder, and run:
 
@@ -38,22 +38,22 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\gradlew.bat assembleDebug
 ```
 
-The setup script checks for a supported JDK (17 through 23; JDK 17 recommended), downloads Google's official Android command-line tools if needed, installs Android SDK Platform 36, Platform Tools, and Build Tools 35.0.0, and writes a machine-specific `local.properties` file. Review the generated sources and build output before using the APK for release.
+The setup script checks for a supported JDK (17 through 23; JDK 17 recommended), downloads Google's official Android command-line tools if needed, installs Android SDK Platform 36, Platform Tools, and Build Tools 35.0.0, and writes `local.properties` beside the generated project. It resolves that project directory from the script itself, so it does not depend on the PowerShell window's starting folder. It then switches to the project directory for the build command. Review the generated sources and build output before using the APK for release.
 
-Generated image components are currently placeholders. App variables are shared across Activities and persisted locally with Android SharedPreferences. The legacy event graph and typed Logic Builder both generate Android event code. The browser preview executes a safe subset of typed blocks: text/number/boolean values, variables, text and math operations, If/Else, bounded Repeat/While loops, view text/visibility/enabled/alpha/hint changes, messages, local preferences, lists, clipboard text, and calendar date values. Android-only actions such as launching Intents, vibration, speech, delayed background work, and media playback are not simulated in the browser; the preview reports these as APK-only actions. Advanced service lifecycle behavior and the full Android widget API remain future work.
+Generated image components are currently placeholders. App variables are shared across Activities and persisted locally with Android SharedPreferences. The typed Logic Builder is the only logic editor and generates Android event code. The browser preview executes a safe subset of typed blocks: text/number/boolean values, variables, text and math operations, If/Else, bounded Repeat/While loops, view text/visibility/enabled/alpha/hint changes, messages, local preferences, lists, clipboard text, and calendar date values. Android-only actions such as launching Intents, vibration, speech, delayed background work, and media playback are not simulated in the browser; the preview reports these as APK-only actions. Advanced service lifecycle behavior and the full Android widget API remain future work.
 
 
 ## Widgets and event programming
 
-The Designer provides standard controls including Text, Button, Input, Image, Switch, Checkbox, Radio Button, Spinner, Progress Bar, and Seek Bar. Select a widget to edit its label, colours, dimensions, options, or initial progress where applicable.
+The Designer provides standard controls including Text, Button, Input, Image, Switch, Checkbox, Radio Button, Spinner, Progress Bar, and Seek Bar. Select a widget to edit its label, colours, dimensions, options, or initial progress where applicable. The phone preview can switch between Galaxy A17 5G, Galaxy S24, Galaxy A07, Pixel 8, Redmi Note 13, Pixel 7 and generic Android layouts. Hardware resolution labels are shown alongside approximate Android logical viewport dimensions.
 
 Open **Logic Builder** to create either an Activity lifecycle event or a component event. Lifecycle events include `onCreate`, `onStart`, `onRestart`, `onResume`, `onPause`, `onStop`, `onDestroy`, and `onBackPressed`. Component events include `onClick`, `onLongClick`, `onTextChanged`, and `onCheckedChanged` (the available interactions depend on the widget type).
 
-The legacy Graph editor supports its documented message, navigation, variable, widget text, visibility, enabled-state, and If/Else actions. Typed Logic Builder workspaces are executed by the browser preview for the safe subset described above and are also compiled into Android source. Connect block outputs to define execution order.
+Event workspaces in Logic Builder are composed from typed statement and value blocks. Connect compatible value inputs and nested statement sockets to define execution order. Existing projects are restored without the retired graph data; continue editing their behavior in the typed Logic Builder.
 
-Use **My Events & Listeners** in the Logic Builder to define a named event and choose the Android callback it wraps. Select that custom event, choose a compatible component, and create its visual flow. The custom event definitions are stored in the project and its Android export binds the flow to the selected Android listener.
+Use the **Events** section to define and organize event callbacks. The **Workspace** section lets you attach an event to the current Activity or a compatible widget, then create its typed block stack.
 
-Use **Create a Typed Block** to save a reusable block based on one of the supported logic actions. LobbyDroid derives a typed input schema for that action (including component and screen selectors where relevant). Insert the block from **My Blocks**; its configured values are stored on the node and generated using the underlying supported action. These are reusable visual action templates, not arbitrary user-supplied Java source or a general-purpose custom runtime API.
+Use **Collections** to create reusable project procedures with typed parameters and a return value. Their call blocks are added to the **My Blocks** palette and can be used from any Activity workspace. More block categories and Android APIs can be added as the catalog grows.
 
 Component event and lifecycle behavior is still evolving. Android-only component services execute in the APK and may require their documented permissions or setup. SharedPreferences is available for persistent key/value state; apps that need structured databases or cloud synchronization still need app-specific setup.
 
@@ -62,7 +62,7 @@ Component event and lifecycle behavior is still evolving. Android-only component
 
 Select a component in the Designer to edit its Android view ID, width, height, margin, padding, layout weight, visibility, enabled state, alpha, elevation, corner radius, and rotation. Dimensions accept `match_parent`, `wrap_content`, or explicit `dp` values. Margins and padding are independently configurable for the top, right, bottom, and left edges.
 
-Use **Save widget** on the selected component to save that component and its nested children as a reusable widget in the current project. Saved widget templates appear in the **My Widgets** palette. Adding one creates fresh component IDs and remaps its internal component references and component event graphs so separate instances do not share IDs.
+Use **Save widget** on the selected component to save that component and its nested children as a reusable widget in the current project. Saved widget templates appear in the **My Widgets** palette. Adding one creates fresh component IDs so separate instances do not share IDs.
 
 ## SDK selection in LobbyDroid
 
