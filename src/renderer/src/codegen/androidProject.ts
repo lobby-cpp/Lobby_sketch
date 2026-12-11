@@ -309,8 +309,7 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:orientation="vertical">
 ${roots}
     </LinearLayout>
 </ScrollView>
@@ -330,7 +329,7 @@ const activitySource = (
   const componentBindings: string[] = []
   const eventMethods: string[] = []
   const lifecycleCalls = new Map<string, string[]>()
-  const events = screen.events ?? []
+  const events: AndroidScreenEvent[] = []
   const programState = programming?.activities[screen.id]
   const componentRequirements = resolveComponentRequirements(programState?.componentInstances ?? [], programming?.componentDefinitions ?? [])
   const programImports = new Set<string>(componentRequirements.imports)
@@ -1284,10 +1283,22 @@ if ($androidCli) {
     if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
 }
 
-$projectRoot = (Get-Location).Path
+$projectRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+if (-not (Test-Path -LiteralPath (Join-Path $projectRoot "gradlew.bat"))) {
+    throw "The generated Gradle launcher was not found beside this setup script: $projectRoot"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $SdkRoot "platforms\\android-36\\android.jar"))) {
+    throw "Android SDK API 36 is missing under $SdkRoot. Confirm that the SDK package installation completed."
+}
+
+$env:ANDROID_HOME = $SdkRoot
+$env:ANDROID_SDK_ROOT = $SdkRoot
 $sdkForProperties = [System.IO.Path]::GetFullPath($SdkRoot).Replace([char]92, [char]47)
-Set-Content -Path (Join-Path $projectRoot "local.properties") -Value "sdk.dir=$sdkForProperties" -Encoding ASCII
-Write-Host "SDK configured. local.properties has been written to the project root." -ForegroundColor Green
+$propertiesPath = Join-Path $projectRoot "local.properties"
+[System.IO.File]::WriteAllText($propertiesPath, "sdk.dir=$sdkForProperties" + [Environment]::NewLine, [System.Text.Encoding]::ASCII)
+Set-Location $projectRoot
+Write-Host "SDK configured. local.properties: $propertiesPath" -ForegroundColor Green
+Write-Host "Project directory: $projectRoot"
 Write-Host "Build with: .\\gradlew.bat assembleDebug"
 `
 
