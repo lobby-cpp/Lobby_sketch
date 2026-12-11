@@ -3,6 +3,7 @@ import { dirname, relative, resolve, sep } from 'node:path'
 import { generateAndroidProject } from '../src/renderer/src/codegen/androidProject'
 import { createDefaultProgrammingModel } from '../src/renderer/src/logic/programmingModel'
 
+const main = async (): Promise<void> => {
 const outputDirectory = resolve(process.argv[2] || '.tmp/android-export-smoke')
 
 const programming = createDefaultProgrammingModel([{ id: 'main-screen', name: 'Main' }])
@@ -186,3 +187,9 @@ for (const file of generatedFiles) {
 
 console.log('Generated ' + generatedFiles.length + ' Android project files at ' + outputDirectory)
 console.log('Verified legacy click events, typed-block view bindings, manifest, layouts, and Gradle build files.')
+}
+
+main().catch((error: unknown) => {
+  console.error(error)
+  process.exitCode = 1
+})
