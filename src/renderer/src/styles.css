@@ -629,3 +629,28 @@ body{background:radial-gradient(1100px 600px at 82% -8%,#1d1a30 0%,transparent 5
 .workspace-notice{background:#281b22}
 .modal-backdrop{background:#0b0c11d9;backdrop-filter:blur(4px)}
 .new-project-modal{box-shadow:0 30px 90px #000a;border-color:#3a3650}
+
+/* Integrated asset dock and image binding controls */
+.asset-dock{flex-shrink:0;border-top:1px solid #2b2c37;background:linear-gradient(180deg,#191a23,#171820);padding:10px 12px 9px;display:flex;flex-direction:column;gap:8px}
+.asset-dock-head{display:flex;align-items:center;gap:7px;color:#8f8da0;font-size:8px;letter-spacing:.9px;font-weight:700}
+.asset-dock-head .panel-count{color:#b7a6ff;background:#2c2540;border-radius:4px;padding:2px 5px;font-size:7px}
+.asset-dock-head button{margin-left:auto;border:0;background:transparent;color:#a995f4;font-size:8px;padding:2px 4px}
+.asset-dock-head button:hover{color:#d9cfff}
+.asset-dock-list{display:flex;align-items:center;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.asset-dock-thumb{position:relative;width:62px;height:62px;flex-shrink:0;border:1px solid #333441;border-radius:8px;background:#111219;padding:0;overflow:hidden;display:grid;place-items:center;transition:border-color .16s,box-shadow .16s}
+.asset-dock-thumb:hover{border-color:#6d5d99}
+.asset-dock-thumb.active{border-color:#9b80f5;box-shadow:0 0 0 1px #9b80f5 inset}
+.asset-dock-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.asset-dock-thumb span{position:absolute;left:0;right:0;bottom:0;padding:3px 4px;background:#0d0e14cc;color:#f2eff9;font-size:7px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.asset-dock-add{width:62px;height:62px;flex-shrink:0;border:1px dashed #454255;border-radius:8px;background:#14151c;color:#9f91c7;display:grid;place-items:center;gap:4px;font-size:7px;font-weight:600}
+.asset-dock-add:hover{border-color:#7d64e8;color:#d9cfff;background:#1b1928}
+.asset-binding-card{display:flex;align-items:center;gap:9px;padding:9px;border:1px solid #30313d;border-radius:8px;background:#111219;margin:10px 0 12px}
+.asset-binding-preview{width:46px;height:46px;flex-shrink:0;border:1px solid #333441;border-radius:6px;background:#1a1b24;display:grid;place-items:center;overflow:hidden}
+.asset-binding-preview img{width:100%;height:100%;object-fit:cover;display:block}
+.asset-binding-copy{min-width:0;display:grid;gap:3px}
+.asset-binding-copy span{color:#77798a;font-size:7px;letter-spacing:.9px;font-weight:700}
+.asset-binding-copy strong{color:#e3dff2;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset-binding-copy small{color:#858394;font-size:7px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset-binding-actions{display:flex;gap:4px;margin-left:auto;flex-shrink:0}
+.asset-binding-actions button{width:28px;height:28px;border:1px solid #373845;border-radius:6px;background:#232430;color:#b9b6c7;display:grid;place-items:center}
+.asset-binding-actions button:hover{border-color:#74609b;color:#e5ddff;background:#2a2739}

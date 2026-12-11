@@ -165,6 +165,7 @@ function App() {
   const activeProject = activeProjectRecord?.name ?? 'No project selected'
   const activeScreen = activeProjectRecord?.screens.find((screen) => screen.id === activeScreenId) ?? activeProjectRecord?.screens[0]
   const selectedComponent = components.find((item) => item.id === selectedComponentId) ?? null
+  const selectedAsset = selectedComponent?.kind === 'image' ? activeProjectRecord?.assets?.find((asset) => asset.id === selectedComponent.assetId) ?? null : null
   const selectedLogicEvent = activeScreen?.events?.find((event) => event.id === logicEventId) ?? null
   const customEvents = activeProjectRecord?.customEvents ?? []
   const customBlocks = activeProjectRecord?.customBlocks ?? []
@@ -1250,6 +1251,12 @@ function App() {
     setAssetNotice('Image bound to the selected ImageView.')
   }
 
+  const unbindAssetFromSelected = () => {
+    if (!selectedComponentId) return
+    setComponents((items) => items.map((component) => component.id === selectedComponentId ? { ...component, assetId: undefined } : component))
+    setAssetNotice('Image binding removed.')
+  }
+
   const chooseSdkDirectory = async () => {
     setSdkBusy(true)
     setSdkError('')
@@ -1504,6 +1511,13 @@ function App() {
                     </div>
                   </div></div>
                 </div>
+                {(activeProjectRecord?.assets?.length ?? 0) > 0 && <div className="asset-dock">
+                  <div className="asset-dock-head"><ImageIcon size={12} /><span>PROJECT ASSETS</span><span className="panel-count">{(activeProjectRecord?.assets ?? []).length}</span><button onClick={() => setView('assets')}>Manage</button></div>
+                  <div className="asset-dock-list">
+                    {(activeProjectRecord?.assets ?? []).map((asset) => <button key={asset.id} className={'asset-dock-thumb' + (selectedComponent?.assetId === asset.id ? ' active' : '')} onClick={() => bindAssetToSelected(asset.id)} title={asset.name + ' · click to bind to the selected ImageView'}><img src={asset.dataUrl} alt="" /><span>{asset.name}</span></button>)}
+                    <button className="asset-dock-add" onClick={() => setView('assets')} title="Add project images"><Plus size={14} /> Add</button>
+                  </div>
+                </div>}
                 <div className="canvas-footer"><span><span className="status-dot" /> Saved in this browser</span><span>{activeScreen?.name ?? 'MainActivity'} · {components.length} components · 360 × 800 dp</span></div>
               </div>
 
@@ -1511,6 +1525,11 @@ function App() {
                 <div className="panel-title">PROPERTIES <span className="panel-count">{selectedComponent ? selectedComponent.kind.toUpperCase() : 'NONE'}</span></div>
                 {selectedComponent ? <div className="properties-form">
                   <div className="selected-component-heading"><div className="selected-component-icon"><Settings2 size={16} /></div><div><strong>{selectedComponent.kind[0].toUpperCase() + selectedComponent.kind.slice(1)}</strong><span>Selected component</span></div><button className="widget-save-button" onClick={saveSelectedAsCustomWidget} title="Save this component and its children as a reusable widget"><Plus size={12} /> Save widget</button></div>
+                  {selectedComponent.kind === 'image' && <div className="asset-binding-card">
+                    <div className="asset-binding-preview">{selectedAsset ? <img src={selectedAsset.dataUrl} alt="" /> : <ImageIcon size={16} />}</div>
+                    <div className="asset-binding-copy"><span>IMAGE ASSET</span><strong>{selectedAsset?.name ?? 'No image bound'}</strong><small>{selectedAsset ? assetResourceName(selectedAsset) + ' · ' + formatAssetBytes(selectedAsset.size) : 'Choose an image from the asset tray below the preview.'}</small></div>
+                    <div className="asset-binding-actions">{selectedAsset && <button onClick={unbindAssetFromSelected} title="Remove image binding"><Trash2 size={12} /></button>}<button onClick={() => setView('assets')} title="Open assets manager"><ImageIcon size={12} /></button></div>
+                  </div>}
                   {(['text', 'button', 'materialButton', 'image', 'container', 'frame', 'scrollView', 'horizontalScroll', 'radioGroup', 'materialCard', 'swipeRefresh', 'switch', 'checkbox', 'radio', 'progress', 'seekbar', 'spinner', 'webView', 'videoView', 'listView', 'gridView', 'recyclerView', 'textClock', 'tabLayout', 'datePicker', 'timePicker', 'calendar', 'rating'].includes(selectedComponent.kind)) && <label className="property-field"><span>TEXT / LABEL</span><input value={selectedComponent.text} onChange={(event) => updateSelectedComponent({ text: event.target.value })} /></label>}
                   {selectedComponent.kind === 'input' && <label className="property-field"><span>PLACEHOLDER</span><input value={selectedComponent.hint} onChange={(event) => updateSelectedComponent({ hint: event.target.value })} /></label>}
                   {['spinner', 'autoComplete', 'listView', 'gridView', 'recyclerView', 'tabLayout'].includes(selectedComponent.kind) && <label className="property-field"><span>OPTIONS · ONE PER LINE</span><textarea rows={4} value={(selectedComponent.options ?? []).join('\n')} onChange={(event) => updateSelectedComponent({ options: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })} /></label>}
