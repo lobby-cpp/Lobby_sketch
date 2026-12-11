@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, relative, resolve, sep } from 'node:path'
 import { generateAndroidProject } from '../src/renderer/src/codegen/androidProject'
 import { createDefaultProgrammingModel } from '../src/renderer/src/logic/programmingModel'
+import { executeProgrammingEvents } from '../src/renderer/src/logic/programmingRuntime'
 
 const main = async (): Promise<void> => {
 const outputDirectory = resolve(process.argv[2] || '.tmp/android-export-smoke')
@@ -123,6 +124,24 @@ const project = {
   programming
 }
 
+const previewResult = executeProgrammingEvents(
+  programming,
+  'main-screen',
+  'chat-input',
+  'onClick',
+  project.screens[0].components,
+  { variables: project.variables }
+)
+if (previewResult.componentText['chat-input'] !== 'Updated from a typed block') {
+  throw new Error('Typed Logic Builder event did not update the browser preview component.')
+}
+if (previewResult.variables.lastMessage !== 'Remember this message') {
+  throw new Error('Typed Logic Builder event did not update browser preview variables.')
+}
+if (!previewResult.variablesChanged || previewResult.executedEvents !== 1) {
+  throw new Error('Typed Logic Builder browser preview event did not report successful execution.')
+}
+
 const generatedFiles = generateAndroidProject(project)
 const uniquePaths = new Set(generatedFiles.map((file) => file.path))
 if (uniquePaths.size !== generatedFiles.length) {
@@ -186,7 +205,7 @@ for (const file of generatedFiles) {
 }
 
 console.log('Generated ' + generatedFiles.length + ' Android project files at ' + outputDirectory)
-console.log('Verified legacy click events, typed-block view bindings, manifest, layouts, and Gradle build files.')
+console.log('Verified typed-block browser preview execution, persistent variables, Android Java bindings, legacy events, manifest, layouts, and Gradle build files.')
 }
 
 main().catch((error: unknown) => {
