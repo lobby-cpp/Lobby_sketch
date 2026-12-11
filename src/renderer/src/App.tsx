@@ -1225,13 +1225,13 @@ function App() {
       event.trigger === 'onClick' || customEvents.find((definition) => 'custom:' + definition.id === event.trigger)?.baseTrigger === 'onClick'
     ))
     const graphResult = screenEvent ? runPreviewGraphEvent(screenEvent) : null
-    if (activeScreen) runPreviewTypedEvents(activeScreen, 'onClick', component.id, {
+    const typedResult = activeScreen ? runPreviewTypedEvents(activeScreen, 'onClick', component.id, {
       variables: graphResult?.variables ?? activeProjectRecord?.variables ?? {},
       componentText: graphResult?.componentText ?? previewComponentText,
       componentVisibility: graphResult?.componentVisibility ?? previewComponentVisibility,
       componentEnabled: graphResult?.componentEnabled ?? previewComponentEnabled
-    })
-    if (screenEvent) return
+    }) : null
+    if (screenEvent || (typedResult?.executedEvents ?? 0) > 0) return
     if (component.kind !== 'button' && component.kind !== 'materialButton') return
     if (component.onClickAction === 'navigate') {
       if (!component.targetScreenId) {
