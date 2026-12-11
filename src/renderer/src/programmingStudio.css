@@ -181,7 +181,7 @@
 .ps-workspace-palette span{min-width:0;flex:1;font-size:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ps-workspace-palette small{font-size:7px;color:#858697}
 .ps-workspace-block-browser{display:flex;flex-direction:column;gap:6px;min-height:180px;max-height:43%;overflow:hidden;border-top:1px solid #2b2c37;padding-top:8px}
-.ps-workspace-block-list{display:flex;flex-direction:column;gap:6px;min-height:100px;overflow:auto;padding:2px 3px 4px}
+.ps-workspace-block-list{display:flex;flex-direction:column;gap:6px;min-height:0;max-height:min(48vh,420px);overflow-y:auto;overflow-x:hidden;padding:5px 4px 8px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#625779 #24232d}
 .ps-workspace-block{width:100%;min-height:43px;flex-shrink:0;display:grid;gap:5px;text-align:left;align-content:center;padding:8px 9px;border:0;border-radius:6px 10px 6px 6px;color:#fff;box-shadow:0 2px 5px #0002}
 .ps-workspace-block:hover{filter:brightness(1.12);transform:translateX(2px)}
 .ps-workspace-block:disabled{opacity:.4;cursor:not-allowed;transform:none}
@@ -214,3 +214,6 @@
 .ps-workspace-palette-select>span{font-size:8px;font-weight:800;letter-spacing:.08em;color:#9694a6}
 .ps-workspace-palette-select select{width:100%;min-width:0;height:34px;padding:0 9px;border:1px solid #454654;border-radius:6px;background:#20212b;color:#f1eff8;font:inherit;font-size:10px;outline:none}
 .ps-workspace-palette-select select:focus{border-color:#9872dc;box-shadow:0 0 0 2px #9872dc33}
+
+.ps-workspace-palette-group[open]{min-height:0}
+.ps-workspace-palette-group[open]>.ps-workspace-block-list{flex:0 1 auto}
