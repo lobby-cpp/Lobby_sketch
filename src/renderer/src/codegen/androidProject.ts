@@ -1,4 +1,6 @@
 import { applyCodeTemplate, compileBlockWorkspace, compileEventTemplate, resolveComponentRequirements, type BlockValueType, type ProgrammingProjectModel } from '../logic/programmingModel'
+import type { ProjectAsset } from '../project/model'
+import { assetFileExtension, assetResourceName, decodeAssetDataUrl } from '../project/assets'
 export interface AndroidScreenComponent {
   id: string
   kind: string
@@ -26,6 +28,7 @@ export interface AndroidScreenComponent {
   clickMessage?: string
   options?: string[]
   progress?: number
+  assetId?: string
 }
 
 export interface AndroidScreenEvent {
@@ -65,12 +68,14 @@ export interface AndroidProjectModel {
   }>
   variables?: Record<string, string>
   customEvents?: AndroidCustomEventDefinition[]
+  assets?: ProjectAsset[]
   programming?: ProgrammingProjectModel
 }
 
 export interface GeneratedAndroidFile {
   path: string
   content: string
+  binary?: Uint8Array
 }
 
 const ANDROID_GRADLE_PLUGIN = '8.13.2'
@@ -161,7 +166,7 @@ const makeComponentIds = (components: AndroidScreenComponent[]): Map<string, str
   return ids
 }
 
-const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string => {
+const buildLayoutXml = (screen: AndroidProjectModel['screens'][number], assets: ProjectAsset[]): string => {
   const components = Array.isArray(screen.components) ? screen.components : []
   const ids = makeComponentIds(components)
   const byParent = new Map<string | null, AndroidScreenComponent[]>()
@@ -282,6 +287,17 @@ const buildLayoutXml = (screen: AndroidProjectModel['screens'][number]): string 
     }
 
     if (component.kind === 'image') {
+      const asset = assets.find((item) => item.id === component.assetId)
+      if (asset) {
+        const drawable = assetResourceName(asset)
+        const description = xmlEscape(component.text || asset.name || 'Image')
+        return `    <ImageView
+        android:id="@+id/${id}"
+        ${sizeAttrs}
+        android:src="@drawable/${drawable}"
+        android:contentDescription="${description}"
+        android:scaleType="centerCrop"${viewExtra}${backgroundAttr} />`
+      }
       return `    <TextView
         android:id="@+id/${id}"
         ${sizeAttrs}
@@ -1274,7 +1290,7 @@ export const generateAndroidProject = (project: AndroidProjectModel): GeneratedA
   })
 
   const files: GeneratedAndroidFile[] = []
-  const add = (path: string, content: string) => files.push({ path, content })
+  const add = (path: string, content: string, binary?: Uint8Array) => files.push({ path, content, binary })
 
   add('settings.gradle.kts', `pluginManagement {
     repositories {
@@ -1443,9 +1459,15 @@ ${initialVariableEntries}
       }
     }
     add(`app/src/main/java/${packagePath}/${className}.java`, activitySource(packageName, className, screen, classNamesByScreenId, project.customEvents ?? [], project.programming))
-    add(`app/src/main/res/layout/activity_${safeResourceName(screen.id)}.xml`, buildLayoutXml(screen))
+    add(`app/src/main/res/layout/activity_${safeResourceName(screen.id)}.xml`, buildLayoutXml(screen, project.assets ?? []))
   }
 
+  const projectAssets = Array.isArray(project.assets) ? project.assets : []
+  for (const asset of projectAssets) {
+    const bytes = decodeAssetDataUrl(asset.dataUrl)
+    if (!bytes) continue
+    add(`app/src/main/res/drawable/${assetResourceName(asset)}.${assetFileExtension(asset.mimeType)}`, '', bytes)
+  }
   add('tools/setup-android-sdk.ps1', powershellSdkSetup())
   add('local.properties.example', 'sdk.dir=C:/Users/YourUser/AppData/Local/Android/Sdk\n')
   add('.gitignore', `.gradle/
@@ -1546,7 +1568,7 @@ export const createAndroidProjectZip = (files: GeneratedAndroidFile[]): Blob => 
 
   for (const file of files) {
     const name = encoder.encode(file.path.replace(/\\/g, '/'))
-    const data = encoder.encode(file.content)
+    const data = file.binary ?? encoder.encode(file.content)
     const checksum = crc32(data)
     const localHeader = new Uint8Array(30 + name.length)
     const local = new DataView(localHeader.buffer)

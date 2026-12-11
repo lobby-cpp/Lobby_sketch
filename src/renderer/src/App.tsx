@@ -3,6 +3,11 @@ import { arrangeGraphNodes, componentTriggers, createGraphEvent, createGraphNode
 import ProgramStudio from './ProgramStudio'
 import { createDefaultProgrammingModel, normalizeProgrammingModel, type ProgrammingProjectModel } from './logic/programmingModel'
 import { createAndroidProjectZip, generateAndroidProject } from './codegen/androidProject'
+import { makeComponent, makeInsets, makeProject, initialScreenComponents, type ComponentInsets, type ComponentKind, type CustomEventDefinition, type CustomWidgetDefinition, type LobbyProject, type ProjectScreen, type ScreenComponent, type WorkspaceSnapshot } from './project/model'
+import { normalizeComponents, normalizeCustomEvents, normalizeVariables } from './project/normalize'
+import { MAX_ASSET_BYTES, SUPPORTED_ASSET_MIME_TYPES, assetResourceName, formatAssetBytes, normalizeAsset, normalizeAssets, type SupportedAssetMimeType } from './project/assets'
+import { customBlockActions, makeCustomBlockInputs, normalizeCustomBlocks, type CustomBlockActionType, type CustomBlockInputType, type CustomLogicBlockDefinition } from './project/customBlocks'
+import { makeId, safeComponentResourceId } from './project/ids'
 import { clearSavedAndroidSdk, restoreAndroidSdkFolder, selectAndroidSdkFolder, type AndroidSdkReport } from './sdk/androidSdk'
 import {
   Blocks, Box, Braces, ChevronDown, ChevronRight, CircleHelp, Code2,
@@ -13,255 +18,18 @@ import {
   HardDrive, FileCode2, CheckCircle2, AlertCircle, RefreshCw, ExternalLink, Package
 } from 'lucide-react'
 
-type View = 'overview' | 'designer' | 'logic' | 'studio' | 'code' | 'sdk'
-type ComponentKind = 'text' | 'button' | 'input' | 'image' | 'container' | 'row' | 'column' | 'switch' | 'spacer' | 'checkbox' | 'radio' | 'progress' | 'seekbar' | 'spinner' | 'datePicker' | 'timePicker' | 'calendar' | 'rating' | 'autoComplete' | 'webView' | 'videoView' | 'listView' | 'gridView' | 'recyclerView' | 'textClock' | 'scrollView' | 'horizontalScroll' | 'frame' | 'radioGroup' | 'materialButton' | 'materialCard' | 'swipeRefresh' | 'tabLayout'
-
-interface ComponentInsets { top: number; right: number; bottom: number; left: number }
-
-interface ScreenComponent {
-  id: string
-  androidId?: string
-  kind: ComponentKind
-  text: string
-  hint: string
-  fontSize: number
-  textColor: string
-  background: string
-  align: 'left' | 'center' | 'right'
-  width: string
-  height?: string
-  padding?: ComponentInsets
-  margin?: ComponentInsets
-  weight?: number
-  visibility?: 'visible' | 'invisible' | 'gone'
-  enabled?: boolean
-  alpha?: number
-  elevation?: number
-  cornerRadius?: number
-  rotation?: number
-  parentId: string | null
-  onClickAction?: 'none' | 'navigate' | 'message'
-  targetScreenId?: string
-  clickMessage?: string
-  options?: string[]
-  progress?: number
-}
-
+type View = 'overview' | 'designer' | 'assets' | 'logic' | 'studio' | 'code' | 'sdk'
 const componentGroups: { title: string; items: { kind: ComponentKind; label: string }[] }[] = [
   { title: 'LAYOUT', items: [{ kind: 'container', label: 'Linear Layout' }, { kind: 'row', label: 'Horizontal Linear Layout' }, { kind: 'column', label: 'Vertical Linear Layout' }, { kind: 'frame', label: 'Frame Layout' }, { kind: 'scrollView', label: 'Scroll View' }, { kind: 'horizontalScroll', label: 'Horizontal Scroll View' }, { kind: 'radioGroup', label: 'Radio Group' }, { kind: 'materialCard', label: 'Material Card' }, { kind: 'swipeRefresh', label: 'Swipe Refresh Layout' }, { kind: 'spacer', label: 'Spacer' }] },
   { title: 'BASIC VIEWS', items: [{ kind: 'text', label: 'TextView' }, { kind: 'button', label: 'Button' }, { kind: 'materialButton', label: 'Material Button' }, { kind: 'input', label: 'EditText' }, { kind: 'autoComplete', label: 'Auto Complete Text' }, { kind: 'image', label: 'ImageView' }, { kind: 'webView', label: 'WebView' }, { kind: 'videoView', label: 'VideoView' }, { kind: 'textClock', label: 'Text Clock' }] },
   { title: 'CONTROLS', items: [{ kind: 'switch', label: 'Switch' }, { kind: 'checkbox', label: 'CheckBox' }, { kind: 'radio', label: 'Radio Button' }, { kind: 'spinner', label: 'Spinner' }, { kind: 'listView', label: 'ListView' }, { kind: 'gridView', label: 'GridView' }, { kind: 'recyclerView', label: 'RecyclerView' }, { kind: 'progress', label: 'Progress Bar' }, { kind: 'seekbar', label: 'Seek Bar' }, { kind: 'rating', label: 'Rating Bar' }, { kind: 'datePicker', label: 'Date Picker' }, { kind: 'timePicker', label: 'Time Picker' }, { kind: 'calendar', label: 'Calendar View' }, { kind: 'tabLayout', label: 'Material TabLayout' }] }
 ]
 
-const initialScreenComponents: ScreenComponent[] = [
-  { id: 'welcome-title', kind: 'text', text: 'Hello, world!', hint: '', fontSize: 20, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%', parentId: null },
-  { id: 'welcome-subtitle', kind: 'text', text: 'Your app starts here.', hint: '', fontSize: 11, textColor: '#858091', background: 'transparent', align: 'left', width: '100%', parentId: null },
-  { id: 'welcome-button', kind: 'button', text: 'Get started', hint: '', fontSize: 10, textColor: '#ffffff', background: '#795bd3', align: 'center', width: '100%', parentId: null }
-]
-
-const makeInsets = (value: Partial<ComponentInsets> = {}, fallback = 0): ComponentInsets => ({
-  top: Number.isFinite(value.top) ? Math.max(0, Number(value.top)) : fallback,
-  right: Number.isFinite(value.right) ? Math.max(0, Number(value.right)) : fallback,
-  bottom: Number.isFinite(value.bottom) ? Math.max(0, Number(value.bottom)) : fallback,
-  left: Number.isFinite(value.left) ? Math.max(0, Number(value.left)) : fallback
-})
-
-const makeComponent = (kind: ComponentKind): ScreenComponent => {
-  const defaults: Record<ComponentKind, Pick<ScreenComponent, 'text' | 'hint' | 'fontSize' | 'textColor' | 'background' | 'align' | 'width'>> = {
-    text: { text: 'New text', hint: '', fontSize: 14, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    button: { text: 'Button', hint: '', fontSize: 10, textColor: '#ffffff', background: '#795bd3', align: 'center', width: '100%' },
-    input: { text: '', hint: 'Enter text...', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    image: { text: 'Add image', hint: '', fontSize: 10, textColor: '#74698e', background: '#eee9fa', align: 'center', width: '100%' },
-    container: { text: 'Container', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
-    row: { text: 'Row', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
-    column: { text: 'Column', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
-    switch: { text: 'Enable notifications', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    spacer: { text: 'Spacer', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'center', width: '100%' },
-    checkbox: { text: 'Accept terms', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    radio: { text: 'Option 1', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    progress: { text: 'Progress', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'left', width: '100%' },
-    seekbar: { text: 'Seek value', hint: '', fontSize: 10, textColor: '#74698e', background: 'transparent', align: 'left', width: '100%' },
-    spinner: { text: 'Choose an item', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    datePicker: { text: 'Date', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    timePicker: { text: 'Time', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    calendar: { text: 'Calendar', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    rating: { text: 'Rating', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    autoComplete: { text: '', hint: 'Start typing...', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    webView: { text: 'https://example.com', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    videoView: { text: 'Video preview', hint: '', fontSize: 10, textColor: '#29233c', background: '#202020', align: 'center', width: '100%' },
-    listView: { text: 'List', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    gridView: { text: 'Grid', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    recyclerView: { text: 'RecyclerView', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    textClock: { text: 'Text Clock', hint: '', fontSize: 18, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' },
-    scrollView: { text: 'Scroll View', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
-    horizontalScroll: { text: 'Horizontal Scroll', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
-    frame: { text: 'Frame Layout', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'center', width: '100%' },
-    radioGroup: { text: 'Radio Group', hint: '', fontSize: 10, textColor: '#74698e', background: '#f0edf8', align: 'left', width: '100%' },
-    materialButton: { text: 'Material Button', hint: '', fontSize: 10, textColor: '#ffffff', background: '#6750a4', align: 'center', width: '100%' },
-    materialCard: { text: 'Material Card', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    swipeRefresh: { text: 'Swipe to refresh', hint: '', fontSize: 10, textColor: '#29233c', background: '#ffffff', align: 'left', width: '100%' },
-    tabLayout: { text: 'Tabs', hint: '', fontSize: 10, textColor: '#29233c', background: 'transparent', align: 'left', width: '100%' }
-  }
-  const id = kind + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7)
-  const layout = ['container', 'row', 'column', 'frame', 'scrollView', 'horizontalScroll', 'radioGroup', 'materialCard', 'swipeRefresh'].includes(kind)
-  const largeView = ['image', 'webView', 'videoView', 'recyclerView', 'listView', 'gridView', 'calendar'].includes(kind)
-  return { id, androidId: kind + '_' + Date.now().toString(36), kind, ...defaults[kind], width: '100%', height: kind === 'spacer' ? '24dp' : largeView ? '160dp' : 'wrap_content', padding: makeInsets({}, layout ? 10 : 0), margin: makeInsets(), weight: 0, visibility: 'visible', enabled: true, alpha: 1, elevation: 0, cornerRadius: 0, rotation: 0, parentId: null, options: ['Option 1', 'Option 2', 'Option 3'], progress: 50 }
-}
-
-interface ProjectScreen {
-  id: string
-  name: string
-  components: ScreenComponent[]
-  events: ScreenEvent[]
-}
-
-interface CustomWidgetDefinition {
-  id: string
-  name: string
-  description: string
-  components: ScreenComponent[]
-  events: ScreenEvent[]
-}
-
-interface CustomEventDefinition {
-  id: string
-  name: string
-  description: string
-  baseTrigger: LogicEventTrigger
-}
-
-type CustomBlockInputKey =
-  | 'message'
-  | 'targetScreenId'
-  | 'variableName'
-  | 'value'
-  | 'conditionVariable'
-  | 'conditionOperator'
-  | 'conditionValue'
-  | 'targetComponentId'
-
-type CustomBlockInputType = 'text' | 'number' | 'boolean' | 'component' | 'screen' | 'choice'
-const customBlockInputKeys: CustomBlockInputKey[] = ['message', 'targetScreenId', 'variableName', 'value', 'conditionVariable', 'conditionOperator', 'conditionValue', 'targetComponentId']
-
-interface CustomBlockInputDefinition {
-  id: string
-  key: CustomBlockInputKey
-  label: string
-  type: CustomBlockInputType
-  defaultValue: string
-  options?: string[]
-}
-
-type CustomBlockActionType = Exclude<LogicNodeType, 'event'>
-
-interface CustomLogicBlockDefinition {
-  id: string
-  name: string
-  description: string
-  actionType: CustomBlockActionType
-  inputs: CustomBlockInputDefinition[]
-}
-
-const customBlockActions: CustomBlockActionType[] = [
-  'message', 'navigate', 'set-variable', 'condition',
-  'set-text', 'get-text', 'set-visibility', 'set-enabled'
-]
-
-const makeCustomBlockInputs = (actionType: CustomBlockActionType, valueType: CustomBlockInputType = 'text'): CustomBlockInputDefinition[] => {
-  const input = (key: CustomBlockInputKey, label: string, type: CustomBlockInputType, defaultValue = '', options?: string[]): CustomBlockInputDefinition =>
-    ({ id: 'input-' + key, key, label, type, defaultValue, ...(options ? { options } : {}) })
-  switch (actionType) {
-    case 'message': return [input('message', 'Message', 'text', 'Hello from my custom block')]
-    case 'navigate': return [input('targetScreenId', 'Destination screen', 'screen')]
-    case 'set-variable': return [input('variableName', 'Variable name', 'text', 'myVariable'), input('value', 'Value', valueType, valueType === 'number' ? '0' : valueType === 'boolean' ? 'true' : 'value')]
-    case 'condition': return [
-      input('conditionVariable', 'Variable', 'text', 'myVariable'),
-      input('conditionOperator', 'Comparison', 'choice', 'equals', ['equals', 'not-equals', 'contains', 'is-empty', 'not-empty']),
-      input('conditionValue', 'Compare with', 'text', 'value')
-    ]
-    case 'set-text': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Text', 'text', 'New text')]
-    case 'get-text': return [input('targetComponentId', 'Source component', 'component'), input('variableName', 'Store in variable', 'text', 'componentText')]
-    case 'set-visibility': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Visibility', 'choice', 'visible', ['visible', 'gone'])]
-    case 'set-enabled': return [input('targetComponentId', 'Target component', 'component'), input('value', 'Enabled', 'boolean', 'true')]
-    default: return []
-  }
-}
-
-const normalizeCustomEvents = (items: unknown): CustomEventDefinition[] => Array.isArray(items)
-  ? items.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string' && componentTriggers.includes(item.baseTrigger))
-      .map((item: any) => ({ id: item.id, name: item.name, description: typeof item.description === 'string' ? item.description : '', baseTrigger: item.baseTrigger }))
-  : []
-
-const normalizeCustomBlocks = (items: unknown): CustomLogicBlockDefinition[] => Array.isArray(items)
-  ? items.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string' && customBlockActions.includes(item.actionType))
-      .map((item: any) => ({
-        id: item.id,
-        name: item.name,
-        description: typeof item.description === 'string' ? item.description : '',
-        actionType: item.actionType,
-        inputs: Array.isArray(item.inputs) ? item.inputs.filter((input: any) => input && customBlockInputKeys.includes(input.key) && typeof input.label === 'string')
-          .map((input: any) => ({
-            id: typeof input.id === 'string' ? input.id : makeId('input'),
-            key: input.key as CustomBlockInputKey,
-            label: input.label,
-            type: (['text', 'number', 'boolean', 'component', 'screen', 'choice'].includes(input.type) ? input.type : 'text') as CustomBlockInputType,
-            defaultValue: typeof input.defaultValue === 'string' ? input.defaultValue : '',
-            options: Array.isArray(input.options) ? input.options.filter((option: unknown): option is string => typeof option === 'string') : undefined
-          })) : makeCustomBlockInputs(item.actionType)
-      }))
-  : []
-
-interface LobbyProject {
-  id: string
-  name: string
-  packageName: string
-  screens: ProjectScreen[]
-  variables: Record<string, string>
-  customWidgets?: CustomWidgetDefinition[]
-  customEvents?: CustomEventDefinition[]
-  customBlocks?: CustomLogicBlockDefinition[]
-  programming?: ProgrammingProjectModel
-  updatedAt: string
-}
-
-interface WorkspaceSnapshot {
-  projects: LobbyProject[]
-  activeProjectId: string
-  activeScreenId: string
-}
-
-const makeId = (prefix: string) => prefix + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
-const safeComponentResourceId = (value: string) => {
-  const result = value.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '')
-  return /^[a-z]/.test(result) ? result : 'view_' + (result || 'component')
-}
 const previewDimension = (value: string | undefined, axis: 'width' | 'height') => {
   if (!value || value === 'fit' || value === 'wrap_content') return axis === 'width' ? 'fit-content' : 'auto'
   if (value === 'match_parent') return '100%'
   if (/^\d+(?:\.\d+)?dp$/.test(value)) return value.replace(/dp$/, 'px')
   return value
-}
-
-const normalizeComponents = (items: unknown): ScreenComponent[] => {
-  if (!Array.isArray(items)) return []
-  return items.map((item: any) => ({ ...item, androidId: typeof item.androidId === 'string' && item.androidId.trim() ? item.androidId : String(item.id ?? item.kind ?? 'view').replace(/[^a-zA-Z0-9_]/g, '_'), width: typeof item.width === 'string' ? item.width : '100%', height: typeof item.height === 'string' ? item.height : item.kind === 'image' ? '120dp' : item.kind === 'spacer' ? '24dp' : 'wrap_content', padding: makeInsets(item.padding, ['container', 'row', 'column', 'frame', 'scrollView', 'horizontalScroll', 'radioGroup', 'materialCard', 'swipeRefresh'].includes(item.kind) ? 10 : 0), margin: makeInsets(item.margin), weight: Number.isFinite(item.weight) ? Math.max(0, Number(item.weight)) : 0, visibility: ['visible', 'invisible', 'gone'].includes(item.visibility) ? item.visibility : 'visible', enabled: item.enabled !== false, alpha: Number.isFinite(item.alpha) ? Math.max(0, Math.min(1, Number(item.alpha))) : 1, elevation: Number.isFinite(item.elevation) ? Math.max(0, Number(item.elevation)) : 0, cornerRadius: Number.isFinite(item.cornerRadius) ? Math.max(0, Number(item.cornerRadius)) : 0, rotation: Number.isFinite(item.rotation) ? Number(item.rotation) : 0, parentId: item.parentId ?? null, onClickAction: item.onClickAction ?? 'none', targetScreenId: item.targetScreenId ?? '', clickMessage: item.clickMessage ?? '', options: Array.isArray(item.options) ? item.options : ['Option 1', 'Option 2', 'Option 3'], progress: Number.isFinite(item.progress) ? Math.max(0, Math.min(100, item.progress)) : 50 })) as ScreenComponent[]
-}
-
-const makeProject = (name: string, components: ScreenComponent[] = []): LobbyProject => {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'myapp'
-  const screenId = makeId('screen')
-  return {
-    id: makeId('project'),
-    name,
-    packageName: 'com.example.' + slug,
-    updatedAt: new Date().toISOString(),
-    screens: [{ id: screenId, name: 'MainActivity', components, events: [] }],
-    variables: {},
-    customWidgets: [],
-    customEvents: [],
-    customBlocks: [],
-    programming: createDefaultProgrammingModel([{ id: screenId, name: 'MainActivity' }])
-  }
 }
 
 const loadWorkspace = (): WorkspaceSnapshot => {
@@ -274,10 +42,11 @@ const loadWorkspace = (): WorkspaceSnapshot => {
           .filter((project: any) => project && typeof project.id === 'string' && typeof project.name === 'string' && Array.isArray(project.screens))
           .map((project: any) => ({
             ...project,
-            variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
+            variables: normalizeVariables(project.variables),
             customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
             customEvents: normalizeCustomEvents(project.customEvents),
             customBlocks: normalizeCustomBlocks(project.customBlocks),
+            assets: normalizeAssets(project.assets),
             programming: normalizeProgrammingModel(project.programming, project.screens.filter((screen: any) => screen && typeof screen.id === 'string').map((screen: any) => ({ id: screen.id, name: screen.name }))),
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
@@ -322,6 +91,22 @@ const formatUpdated = (isoDate: string) => {
   if (days === 1) return 'Yesterday'
   return new Date(isoDate).toLocaleDateString()
 }
+
+const readImageFile = (file: File): Promise<string> => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+  reader.onerror = () => reject(reader.error ?? new Error('Could not read that image.'))
+  reader.readAsDataURL(file)
+})
+
+const downloadDataUrl = (dataUrl: string, filename: string) => {
+  const link = document.createElement('a')
+  link.href = dataUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
 function App() {
   const [view, setView] = useState<View>('overview')
   const [initialWorkspace] = useState<WorkspaceSnapshot>(() => loadWorkspace())
@@ -339,6 +124,12 @@ function App() {
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(() => components[0]?.id ?? null)
   const [componentSearch, setComponentSearch] = useState('')
   const [importError, setImportError] = useState('')
+  const [assetUploadError, setAssetUploadError] = useState('')
+  const [assetNotice, setAssetNotice] = useState('')
+  const [previewAssetId, setPreviewAssetId] = useState('')
+  const [assetNames, setAssetNames] = useState<Record<string, string>>({})
+  const [assetDragActive, setAssetDragActive] = useState(false)
+  const assetInputRef = useRef<HTMLInputElement | null>(null)
   const [previewHistory, setPreviewHistory] = useState<string[]>([])
   const [previewNotice, setPreviewNotice] = useState('')
   const [previewComponentText, setPreviewComponentText] = useState<Record<string, string>>({})
@@ -1065,7 +856,6 @@ function App() {
     }
     if (activeScreen) {
       runScreenTrigger(activeScreen, 'onBackPressed')
-      runScreenTrigger(activeScreen, 'onBackPressed')
       runScreenTrigger(activeScreen, 'onPause')
       runScreenTrigger(activeScreen, 'onStop')
     }
@@ -1196,8 +986,8 @@ function App() {
       >
         {component.kind === 'text' && <div className="screen-text" style={{ color: component.textColor, fontSize: component.fontSize, background: component.background }}>{displayText}</div>}
         {component.kind === 'button' && <button disabled={!enabled} className="screen-button-component" style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id); handlePreviewComponentClick(component) }}>{displayText}</button>}
-        {component.kind === 'input' && <input disabled={!enabled} className="screen-input-component" placeholder={component.hint || 'Enter text...'} value={previewComponentText[component.id] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onItemSelected', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
-        {component.kind === 'image' && <div className="screen-image-placeholder" style={{ color: component.textColor, background: component.background }}><ImageIcon size={18} /> {component.text}</div>}
+        {component.kind === 'input' && <input disabled={!enabled} className="screen-input-component" placeholder={component.hint || 'Enter text...'} value={previewComponentText[component.id] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onTextChanged', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} style={{ color: component.textColor, background: component.background, fontSize: component.fontSize }} />}
+        {component.kind === 'image' && (() => { const asset = (activeProjectRecord?.assets ?? []).find((item) => item.id === component.assetId); return asset ? <div className="screen-image-preview" title="Bound image" onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id) }}><img src={asset.dataUrl} alt={asset.name || component.text || 'ImageView'} draggable={false} /></div> : <div className="screen-image-placeholder" style={{ color: component.textColor, background: component.background }} title="Choose an image in the Assets view" onClick={(event) => { event.stopPropagation(); setSelectedComponentId(component.id) }}><ImageIcon size={18} /> {component.text || 'Choose image'}</div> })()}
         {component.kind === 'container' && <div className="screen-layout-placeholder container-placeholder" style={{ color: component.textColor, background: component.background }}><strong>{component.text || 'Container'}</strong><div className="nested-children">{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop components inside</span>}</div></div>}
         {component.kind === 'row' && <div className="screen-layout-placeholder row-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into row</span>}</div>}
         {component.kind === 'column' && <div className="screen-layout-placeholder column-placeholder" style={{ color: component.textColor, background: component.background }}>{children.length ? children.map(renderScreenComponent) : <span className="drop-child-hint">Drop into column</span>}</div>}
@@ -1208,7 +998,7 @@ function App() {
         {component.kind === 'timePicker' && <input aria-label="Choose time" type="time" disabled={!enabled} onChange={(event) => handlePreviewComponentEvent(component, 'onTimeChanged', event.target.value)} className="screen-input-component" />}
         {component.kind === 'calendar' && <input aria-label="Calendar date" type="date" disabled={!enabled} onChange={(event) => handlePreviewComponentEvent(component, 'onDateChanged', event.target.value)} className="screen-input-component" />}
         {component.kind === 'rating' && <div className="screen-control-label"><span>{displayText}</span><input type="range" min="0" max="5" step="0.5" disabled={!enabled} value={Number(previewComponentText[component.id] ?? component.progress ?? 3)} onChange={(event) => handlePreviewComponentEvent(component, 'onRatingChanged', event.target.value)} /><small>{previewComponentText[component.id] ?? component.progress ?? 3} / 5</small></div>}
-        {component.kind === 'autoComplete' && <><input className="screen-input-component" list={component.id + '-suggestions'} placeholder={component.hint} value={previewComponentText[component.id] ?? ''} disabled={!enabled} onChange={(event) => handlePreviewComponentEvent(component, 'onProgressChanged', event.target.value)} /><datalist id={component.id + '-suggestions'}>{(component.options ?? []).map((item) => <option key={item} value={item} />)}</datalist></>}
+        {component.kind === 'autoComplete' && <><input className="screen-input-component" list={component.id + '-suggestions'} placeholder={component.hint} value={previewComponentText[component.id] ?? ''} disabled={!enabled} onChange={(event) => handlePreviewComponentEvent(component, 'onTextChanged', event.target.value)} /><datalist id={component.id + '-suggestions'}>{(component.options ?? []).map((item) => <option key={item} value={item} />)}</datalist></>}
         {component.kind === 'webView' && <div className="screen-image-placeholder">WEBVIEW · {component.text}</div>}
         {component.kind === 'videoView' && <div className="screen-image-placeholder">VIDEO · {component.text}</div>}
         {(component.kind === 'listView' || component.kind === 'gridView' || component.kind === 'recyclerView') && <div className={'screen-control-label ' + component.kind}>{(component.options ?? ['Option 1', 'Option 2', 'Option 3']).map((item, index) => <button key={item + index} disabled={!enabled} onClick={(event) => { event.stopPropagation(); handlePreviewComponentEvent(component, 'onItemClick', item) }}>{item}</button>)}</div>}
@@ -1217,9 +1007,9 @@ function App() {
         {component.kind === 'switch' && <label className="screen-switch" style={{ color: component.textColor, background: component.background }} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }}><span>{displayText}</span><input type="checkbox" disabled={!enabled} checked={previewComponentText[component.id] === 'true'} onChange={(event) => handlePreviewComponentEvent(component, 'onCheckedChanged', String(event.target.checked))} /><i /></label>}
         {component.kind === 'checkbox' && <label className="screen-control-label" onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }}><input type="checkbox" disabled={!enabled} checked={previewComponentText[component.id] === 'true'} onChange={(event) => handlePreviewComponentEvent(component, 'onCheckedChanged', String(event.target.checked))} /> <span style={{ color: component.textColor }}>{displayText}</span></label>}
         {component.kind === 'radio' && <label className="screen-control-label" onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }}><input type="radio" name="lobby-preview-radio" disabled={!enabled} checked={previewComponentText[component.id] === 'true'} onChange={() => handlePreviewComponentEvent(component, 'onCheckedChanged', 'true')} /> <span style={{ color: component.textColor }}>{displayText}</span></label>}
-        {component.kind === 'spinner' && <select disabled={!enabled} className="screen-input-component" value={previewComponentText[component.id] ?? component.options?.[0] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onTextChanged', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }}>{(component.options?.length ? component.options : ['Option 1']).map((option) => <option key={option} value={option}>{option}</option>)}</select>}
+        {component.kind === 'spinner' && <select disabled={!enabled} className="screen-input-component" value={previewComponentText[component.id] ?? component.options?.[0] ?? ''} onChange={(event) => handlePreviewComponentEvent(component, 'onItemSelected', event.target.value)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }}>{(component.options?.length ? component.options : ['Option 1']).map((option) => <option key={option} value={option}>{option}</option>)}</select>}
         {component.kind === 'progress' && <div className="screen-control-label"><span>{displayText}</span><progress max="100" value={component.progress ?? 50} /></div>}
-        {component.kind === 'seekbar' && <div className="screen-control-label"><span>{displayText}</span><input type="range" min="0" max="100" disabled={!enabled} value={Number(previewComponentText[component.id] ?? component.progress ?? 50)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} onChange={(event) => handlePreviewComponentEvent(component, 'onTextChanged', event.target.value)} /></div>}
+        {component.kind === 'seekbar' && <div className="screen-control-label"><span>{displayText}</span><input type="range" min="0" max="100" disabled={!enabled} value={Number(previewComponentText[component.id] ?? component.progress ?? 50)} onClick={(event) => { event.stopPropagation(); handlePreviewComponentClick(component) }} onChange={(event) => handlePreviewComponentEvent(component, 'onProgressChanged', event.target.value)} /></div>}
         {component.kind === 'spacer' && <div className="screen-spacer">SPACER · 24 DP</div>}
       </div>
     )
@@ -1379,6 +1169,87 @@ function App() {
     downloadBlob(new Blob([script.content], { type: 'text/plain;charset=utf-8' }), 'setup-android-sdk.ps1')
   }
 
+  const addAssets = async (files: File[]) => {
+    if (!activeProjectRecord) return
+    setAssetUploadError('')
+    setAssetNotice('')
+    const nextAssets = [...(activeProjectRecord.assets ?? [])]
+    let added = 0
+    for (const file of files) {
+      if (!SUPPORTED_ASSET_MIME_TYPES.includes(file.type as SupportedAssetMimeType)) {
+        setAssetUploadError('Only PNG, JPEG and WebP images can be added.')
+        continue
+      }
+      if (file.size > MAX_ASSET_BYTES) {
+        setAssetUploadError('"' + file.name + '" is larger than 8 MiB.')
+        continue
+      }
+      try {
+        const dataUrl = await readImageFile(file)
+        const asset = normalizeAsset({ id: makeId('asset'), name: file.name || 'Image', mimeType: file.type as SupportedAssetMimeType, dataUrl, createdAt: new Date().toISOString() })
+        if (asset && !nextAssets.some((item) => item.id === asset.id)) {
+          nextAssets.push(asset)
+          added += 1
+        }
+      } catch {
+        setAssetUploadError('"' + file.name + '" could not be read.')
+      }
+    }
+    if (added > 0) {
+      setProjects((items) => items.map((item) => item.id === activeProjectId ? { ...item, assets: nextAssets } : item))
+      setAssetNotice(added === 1 ? '1 image added to the project.' : added + ' images added to the project.')
+    }
+  }
+
+  const handleAssetUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (files.length) await addAssets(files)
+  }
+
+  const handleAssetDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    setAssetDragActive(false)
+    const files = Array.from(event.dataTransfer.files ?? [])
+    if (files.length) void addAssets(files)
+  }
+
+  const renameAsset = (assetId: string, name: string) => {
+    const nextName = name.trim() || 'Image'
+    setAssetNames((items) => ({ ...items, [assetId]: nextName }))
+    if (!activeProjectRecord) return
+    setProjects((items) => items.map((project) => project.id === activeProjectId ? { ...project, assets: (project.assets ?? []).map((asset) => asset.id === assetId ? { ...asset, name: nextName } : asset) } : project))
+    setAssetNotice('Image renamed.')
+  }
+
+  const removeAsset = (assetId: string) => {
+    setAssetNames((items) => { const next = { ...items }; delete next[assetId]; return next })
+    if (!activeProjectRecord) return
+    setProjects((items) => items.map((project) => project.id === activeProjectId ? {
+      ...project,
+      assets: (project.assets ?? []).filter((asset) => asset.id !== assetId),
+      screens: project.screens.map((screen) => ({ ...screen, components: screen.components.map((component) => component.assetId === assetId ? { ...component, assetId: undefined } : component) })),
+      customWidgets: (project.customWidgets ?? []).map((widget) => ({ ...widget, components: widget.components.map((component) => component.assetId === assetId ? { ...component, assetId: undefined } : component) }))
+    } : project))
+    setComponents((items) => items.map((component) => component.assetId === assetId ? { ...component, assetId: undefined } : component))
+    setPreviewAssetId('')
+    setAssetNotice('Image removed. Placed images keep their placeholder.')
+  }
+
+  const bindAssetToSelected = (assetId: string) => {
+    const selected = components.find((component) => component.id === selectedComponentId)
+    if (!selectedComponentId || !selected) {
+      setAssetNotice('Select a component in the designer before binding an image.')
+      return
+    }
+    if (selected.kind !== 'image') {
+      setAssetNotice('Select an ImageView in the designer before binding an image.')
+      return
+    }
+    setComponents((items) => items.map((component) => component.id === selectedComponentId ? { ...component, assetId } : component))
+    setAssetNotice('Image bound to the selected ImageView.')
+  }
+
   const chooseSdkDirectory = async () => {
     setSdkBusy(true)
     setSdkError('')
@@ -1449,21 +1320,24 @@ function App() {
       if (parsed?.format !== 'lobbydroid-project' || !source || typeof source.name !== 'string' || !Array.isArray(source.screens) || source.screens.length === 0) {
         throw new Error('This file is not a valid LobbyDroid project backup.')
       }
+      const importedScreens = source.screens.map((screen: any) => ({
+        id: makeId('screen'),
+        name: typeof screen.name === 'string' ? screen.name : 'MainActivity',
+        components: normalizeComponents(screen.components),
+        events: normalizeEvents(screen.events)
+      }))
       const imported: LobbyProject = {
         id: makeId('project'),
         name: source.name,
         packageName: typeof source.packageName === 'string' ? source.packageName : 'com.example.importedapp',
         updatedAt: new Date().toISOString(),
-        screens: source.screens.map((screen: any) => ({
-          id: makeId('screen'),
-          name: typeof screen.name === 'string' ? screen.name : 'MainActivity',
-          components: normalizeComponents(screen.components),
-          events: normalizeEvents(screen.events)
-        })),
-        variables: source.variables && typeof source.variables === 'object' && !Array.isArray(source.variables) ? source.variables : {},
+        screens: importedScreens,
+        variables: normalizeVariables(source.variables),
         customWidgets: Array.isArray(source.customWidgets) ? source.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => ({ ...widget, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components), events: normalizeEvents(widget.events) })) : [],
         customEvents: normalizeCustomEvents(source.customEvents),
-        customBlocks: normalizeCustomBlocks(source.customBlocks)
+        customBlocks: normalizeCustomBlocks(source.customBlocks),
+        assets: normalizeAssets(source.assets),
+        programming: normalizeProgrammingModel(source.programming, importedScreens.map((screen: { id: string; name: string }) => ({ id: screen.id, name: screen.name })))
       }
       const originalName = imported.name
       let uniqueName = originalName
@@ -1475,7 +1349,6 @@ function App() {
       imported.name = uniqueName
       setProjects((items) => [imported, ...items])
       setActiveProjectId(imported.id)
-    setPreviewHistory([])
       setPreviewHistory([])
       setActiveScreenId(imported.screens[0].id)
       setComponents(imported.screens[0].components)
@@ -1503,6 +1376,7 @@ function App() {
         <div className="side-label">BUILD</div>
         <nav className="nav-list">
           <button className={view === 'designer' ? 'nav-item active' : 'nav-item'} onClick={() => setView('designer')}><Smartphone size={17} /> <span>UI Designer</span><span className="nav-pill">NEW</span></button>
+          <button className={view === 'assets' ? 'nav-item active' : 'nav-item'} onClick={() => setView('assets')}><ImageIcon size={17} /> <span>Assets</span><span className="nav-pill">{activeProjectRecord?.assets?.length ?? 0}</span></button>
           <button className={view === 'studio' ? 'nav-item active' : 'nav-item'} onClick={() => setView('studio')}><Workflow size={17} /> <span>Logic Builder</span></button>
           <button className={view === 'logic' ? 'nav-item active' : 'nav-item'} onClick={() => setView('logic')}><Blocks size={17} /> <span>Legacy Graph · compatibility</span></button>
           <button className={view === 'code' ? 'nav-item active' : 'nav-item'} onClick={() => setView('code')}><Code2 size={17} /> <span>Code Editor</span></button>
@@ -1528,7 +1402,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'logic' ? 'Legacy Graph' : view === 'studio' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
+          <div className="breadcrumbs"><span>LobbyDroid</span><ChevronRight size={14} /><strong>{view === 'overview' ? 'Workspace' : activeProject}</strong>{view !== 'overview' && <><ChevronRight size={14} /><span>{view === 'designer' ? 'UI Designer' : view === 'assets' ? 'Assets' : view === 'logic' ? 'Legacy Graph' : view === 'studio' ? 'Logic Builder' : view === 'code' ? 'Code Editor' : 'Android SDK'}</span></>}</div>
           <div className="top-actions"><div className="search-box"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></div><button className="icon-button" title="Help"><CircleHelp size={17} /></button><div className="top-avatar">L</div></div>
         </header>
 
@@ -1547,13 +1421,54 @@ function App() {
         ) : (
           <section className="editor-page page-enter">
             <div className="editor-heading"><div><div className="eyebrow"><span className="status-dot" /> PROJECT WORKSPACE</div><h1>{activeProject}</h1><p>{activeProjectRecord?.packageName} · {activeProjectRecord?.screens.length ?? 0} screens</p></div><div className="editor-actions"><button className="secondary-button" onClick={renameActiveProject}><Pencil size={14} /> Rename</button><button className="secondary-button" onClick={exportActiveProject}><Download size={14} /> Export</button><button className="secondary-button project-delete-action" onClick={deleteActiveProject}><Trash2 size={14} /> Delete</button></div></div>
-            <div className="editor-tabs">{(['designer', 'studio', 'logic', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'studio' ? <Blocks size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'studio' ? 'Logic Builder' : item === 'logic' ? 'Legacy Graph' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
+            <div className="editor-tabs">{(['designer', 'assets', 'studio', 'logic', 'code', 'sdk'] as View[]).map((item) => <button key={item} className={view === item ? 'editor-tab selected' : 'editor-tab'} onClick={() => setView(item)}>{item === 'designer' ? <Smartphone size={15} /> : item === 'assets' ? <ImageIcon size={15} /> : item === 'logic' ? <Workflow size={15} /> : item === 'studio' ? <Blocks size={15} /> : item === 'code' ? <Braces size={15} /> : <HardDrive size={15} />}{item === 'designer' ? 'Designer' : item === 'assets' ? 'Assets' : item === 'studio' ? 'Logic Builder' : item === 'logic' ? 'Legacy Graph' : item === 'code' ? 'Generated Code' : 'SDK & Build'}</button>)}</div>
             {(view === 'designer' || view === 'logic' || view === 'studio') && activeProjectRecord && <div className="screen-manager-bar">
               <div className="screen-manager-title"><span>SCREENS</span><strong>{activeScreen?.name ?? 'No screen'}</strong></div>
               <div className="screen-tab-list">{activeProjectRecord.screens.map((screen) => <button key={screen.id} className={activeScreenId === screen.id ? 'screen-tab active' : 'screen-tab'} onClick={() => switchScreen(screen.id)}><Smartphone size={13} /> {screen.name}</button>)}</div>
               <div className="screen-manager-actions"><button className="screen-add-button" onClick={() => setShowNewScreen(true)}><Plus size={14} /> New screen</button><button title="Rename screen" onClick={renameActiveScreen} disabled={!activeScreen}><Pencil size={13} /></button><button title="Delete screen" onClick={deleteActiveScreen} disabled={!activeScreen || activeProjectRecord.screens.length <= 1}><Trash2 size={13} /></button></div>
             </div>}
             {importError && <div className="workspace-notice"><span>{importError}</span><button onClick={() => setImportError('')} aria-label="Dismiss"><X size={14} /></button></div>}
+            {view === 'assets' && <div className="assets-workbench">
+              <div className="assets-panel">
+                <div className="panel-title">PROJECT IMAGES <span className="panel-count">{(activeProjectRecord?.assets ?? []).length} ASSETS</span></div>
+                <div className={"asset-dropzone" + (assetDragActive ? ' active' : '')} onDragOver={(event) => { event.preventDefault(); setAssetDragActive(true) }} onDragLeave={() => setAssetDragActive(false)} onDrop={handleAssetDrop}>
+                  <input ref={assetInputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={handleAssetUpload} />
+                  <button className="primary-button" onClick={() => assetInputRef.current?.click()}><Upload size={15} /> Add images</button>
+                  <p>Drop PNG, JPEG or WebP files here · up to 8 MiB each</p>
+                </div>
+                {assetUploadError && <div className="workspace-notice"><span>{assetUploadError}</span><button onClick={() => setAssetUploadError('')} aria-label="Dismiss"><X size={14} /></button></div>}
+                {assetNotice && <div className="asset-notice">{assetNotice}</div>}
+                {(activeProjectRecord?.assets ?? []).length === 0 ? <div className="asset-empty"><ImageIcon size={22} /><strong>No images yet</strong><p>Add artwork, icons or screenshots, then bind them to an ImageView.</p></div> : <div className="asset-grid">
+                  {(activeProjectRecord?.assets ?? []).map((asset) => {
+                    const usedBy = (activeProjectRecord?.screens ?? []).reduce((total, screen) => total + screen.components.filter((component) => component.assetId === asset.id).length, 0)
+                    const nameValue = assetNames[asset.id] ?? asset.name
+                    return <div className="asset-card" key={asset.id}>
+                      <div className="asset-preview" onClick={() => setPreviewAssetId((current) => current === asset.id ? '' : asset.id)}>
+                        <img src={asset.dataUrl} alt={asset.name} />
+                        {previewAssetId === asset.id && <div className="asset-preview-backdrop" onClick={() => setPreviewAssetId('')}><img src={asset.dataUrl} alt={asset.name} /></div>}
+                      </div>
+                      <div className="asset-meta">
+                        <input className="asset-name-input" value={nameValue} onChange={(event) => renameAsset(asset.id, event.target.value)} aria-label={'Name for ' + asset.name} />
+                        <div className="asset-tags"><span>{assetResourceName(asset)} · {formatAssetBytes(asset.size)}</span>{usedBy > 0 && <span className="asset-bound">{usedBy} ImageView{usedBy === 1 ? '' : 's'}</span>}</div>
+                        <div className="asset-actions">
+                          <button onClick={() => bindAssetToSelected(asset.id)} disabled={!selectedComponentId} title={selectedComponentId ? 'Bind to selected component' : 'Select an ImageView first'}><WandSparkles size={13} /> Bind</button>
+                          <button onClick={() => downloadDataUrl(asset.dataUrl, asset.name || 'image')} title="Download image"><Download size={13} /></button>
+                          <button className="danger-button" onClick={() => removeAsset(asset.id)} title="Delete image"><Trash2 size={13} /></button>
+                        </div>
+                      </div>
+                    </div>
+                  })}
+                </div>}
+              </div>
+              <aside className="assets-help-panel">
+                <div className="panel-title">ASSET NOTES</div>
+                <h2>Ship images with your app.</h2>
+                <p>Assets are stored inside the project and written to <code>app/src/main/res/drawable</code> when you export the Android project.</p>
+                <div className="asset-tip"><strong>Binding</strong><p>Select an ImageView in the designer, then choose Bind on an image. Unbound images stay in the project without affecting the layout.</p></div>
+                <div className="asset-tip"><strong>Resource names</strong><p>Each image receives a stable <code>asset_…</code> resource name so exported Java and XML references stay valid.</p></div>
+                <div className="asset-tip"><strong>Safe formats</strong><p>PNG, JPEG and WebP are supported. Large files are rejected before they are added to the workspace.</p></div>
+              </aside>
+            </div>}
             {view === 'designer' && <div className="workbench designer-workbench">
               <div className="tool-panel">
                 <div className="panel-title">COMPONENTS <span className="panel-count">{components.length} ITEMS</span></div>

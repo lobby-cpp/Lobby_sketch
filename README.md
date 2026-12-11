@@ -8,6 +8,7 @@ LobbyDroid is a browser-based visual Android app builder with a modern, Sketchwa
 - React + TypeScript application powered by Vite (no Electron runtime)
 - Persistent workspace containing multiple projects and screens
 - Visual component palette with Text, Button, Input, Image, Container, Row, Column, Switch, Checkbox, Radio Button, Spinner, Progress Bar, Seek Bar, hierarchy outline, and editable widget properties
+- Project assets manager for PNG, JPEG, and WebP images with drag-and-drop upload, preview, rename, download, deletion, and binding to ImageView components
 - Expanded component inspector with Android view IDs, width and height, per-side padding and margins, layout weight, visibility, enabled state, alpha, elevation, corner radius, and rotation
 - Save a selected component tree as a reusable project widget; saved widget templates can be inserted again and preserve their nested components and component event flows
 - Create named custom events/listeners by mapping them to Android component callbacks such as click, long-click, text-changed, and checked-changed; attach their event flows to screen components
@@ -30,6 +31,8 @@ Open a project and select **Generated Code** to preview each generated source/co
 
 The generated project includes Java Activity classes for each screen, XML layouts, an Android manifest, shared in-memory app variables, graph-backed Activity lifecycle callbacks and component event listeners, native Android widgets, generated Android view IDs, dimensions, per-side padding and margins, layout weights, visibility and enabled attributes, optional rounded-corner drawable resources, root and app Gradle build files, Gradle properties, and a first-build Gradle bootstrap launcher.
 
+Project images bound to ImageView components are copied into `app/src/main/res/drawable` and referenced from the generated layout XML.
+
 On Windows, extract the generated ZIP, open PowerShell in the project folder, and run:
 
 ```powershell
@@ -40,7 +43,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 The setup script checks for Java 17+, downloads Google's official Android command-line tools if needed, installs Android SDK Platform 36, Platform Tools, and Build Tools 35.0.0, and writes a machine-specific `local.properties` file. Review the generated sources and build output before using the APK for release.
 
-Generated image components are currently placeholders. Variables are currently held in process memory. The event graph currently supports the documented blocks and triggers. Acyclic event graphs are emitted as readable Java statements and nested `if / else` blocks; a graph containing a loop uses a guarded node-dispatch loop to preserve its cycle behavior. Advanced Android services, permissions, background work, and the full Android widget API remain future work.
+Image components can be bound to project assets; bound images are exported as drawable resources and referenced from generated XML layouts. Variables are currently held in process memory. The event graph currently supports the documented blocks and triggers. Acyclic event graphs are emitted as readable Java statements and nested `if / else` blocks; a graph containing a loop uses a guarded node-dispatch loop to preserve its cycle behavior. Advanced Android services, permissions, background work, and the full Android widget API remain future work.
 
 
 ## Widgets and event programming
