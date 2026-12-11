@@ -715,7 +715,6 @@ export default function ProgramStudio({ model, activityId, activityName, screenC
       commit(next)
       const firstImportedPalette = imported.palettes.find((item) => item.id.startsWith('sketchware-palette-')) ?? imported.palettes[0]
       setSelectedPaletteId(firstImportedPalette?.id ?? '')
-      setWorkspacePaletteSearch('')
       setWorkspaceBlockSearch('')
       setSelectedBlockId(imported.blockDefinitions.find((item) => item.id.startsWith('sketchware-block-'))?.id ?? imported.blockDefinitions[0]?.id ?? '')
       setSelectedGroupId(imported.eventGroups.find((item) => item.id.startsWith('sketchware-event-group-'))?.id ?? imported.eventGroups[0]?.id ?? '')
