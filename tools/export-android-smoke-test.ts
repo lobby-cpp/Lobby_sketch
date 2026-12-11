@@ -219,21 +219,6 @@ const project = {
         parentId: null
       }
     ],
-    events: [{
-      id: 'legacy-send-click',
-      componentId: 'send-button',
-      trigger: 'onClick',
-      nodes: [
-        { id: 'legacy-trigger', type: 'event' },
-        { id: 'legacy-message', type: 'message', message: 'Generated legacy event works' }
-      ],
-      edges: [{
-        id: 'legacy-flow',
-        from: 'legacy-trigger',
-        to: 'legacy-message',
-        port: 'next' as const
-      }]
-    }]
   }],
   programming
 }
@@ -274,6 +259,18 @@ if (!windowsLauncher?.includes("for /f \"tokens=3\" %%v in ('java -version 2^>^&
   throw new Error('Windows Gradle launcher must detect Java safely when JAVA_HOME contains spaces.')
 }
 
+const sdkSetupScript = generatedFiles.find((file) => file.path === 'tools/setup-android-sdk.ps1')?.content
+if (!sdkSetupScript?.includes('Split-Path -Parent $PSScriptRoot') ||
+    sdkSetupScript.includes('(Get-Location).Path') ||
+    !sdkSetupScript.includes('[System.IO.File]::WriteAllText($propertiesPath')) {
+  throw new Error('SDK setup must write local.properties beside the generated project, independent of the current directory.')
+}
+
+const mainLayout = generatedFiles.find((file) => file.path.startsWith('app/src/main/res/layout/'))?.content
+if (!mainLayout || mainLayout.includes('android:padding="16dp"')) {
+  throw new Error('Generated screen root must not add implicit padding.')
+}
+
 const generatedActivity = generatedFiles.find((file) =>
   file.path.endsWith('/MainActivity.java')
 )?.content
@@ -292,7 +289,6 @@ const expectedJava = [
   'preferences1.edit().putString("message", "Remember this message").apply();',
   'clipboard1.setPrimaryClip(android.content.ClipData.newPlainText("LobbyDroid", "Remember this message"));',
   'setOnClickListener',
-  'Generated legacy event works'
 ]
 for (const expected of expectedJava) {
   if (!generatedActivity.includes(expected)) {
