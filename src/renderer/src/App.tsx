@@ -180,17 +180,20 @@ const loadWorkspace = (): WorkspaceSnapshot => {
       if (Array.isArray(parsed.projects) && parsed.projects.length > 0) {
         const projects: LobbyProject[] = parsed.projects
           .filter((project: any) => project && typeof project.id === 'string' && typeof project.name === 'string' && Array.isArray(project.screens))
-          .map((project: any) => ({
-            ...project,
-            customEvents: undefined,
-            customBlocks: undefined,
+          .map((project: any) => {
+            const normalizedProject = { ...project }
+            delete normalizedProject.customEvents
+            delete normalizedProject.customBlocks
+            return {
+            ...normalizedProject,
             variables: project.variables && typeof project.variables === 'object' && !Array.isArray(project.variables) ? project.variables : {},
             customWidgets: Array.isArray(project.customWidgets) ? project.customWidgets.filter((widget: any) => widget && typeof widget.name === 'string' && Array.isArray(widget.components)).map((widget: any) => { const normalized = { ...widget }; delete normalized.events; return { ...normalized, id: typeof widget.id === 'string' ? widget.id : makeId('widget'), description: typeof widget.description === 'string' ? widget.description : '', components: normalizeComponents(widget.components) } }) : [],
             programming: normalizeProgrammingModel(project.programming, project.screens.filter((screen: any) => screen && typeof screen.id === 'string').map((screen: any) => ({ id: screen.id, name: screen.name }))),
             screens: project.screens
               .filter((screen: any) => screen && typeof screen.id === 'string' && typeof screen.name === 'string')
               .map((screen: any) => { const normalized = { ...screen }; delete normalized.events; return { ...normalized, components: normalizeComponents(screen.components) } })
-          }))
+            }
+          })
           .filter((project: LobbyProject) => project.screens.length > 0)
         if (projects.length > 0) {
           const activeProjectId = projects.some((project) => project.id === parsed.activeProjectId) ? parsed.activeProjectId! : projects[0].id
